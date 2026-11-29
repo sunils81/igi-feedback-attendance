@@ -8448,6 +8448,8 @@ window.gasGet = (function () {
      is an sl_access row with student_id 'STAFF:<NAME>' and batch_code 'INTERNAL-<DG|CSG>'. */
   function slStaffKey(name) { return 'STAFF:' + String(name || '').trim().toUpperCase(); }
   function h_getSmartLearningAdmin(p, cb) {
+    GET('sl_videos', 'select=programme,module_id', function (e0, vRows) {
+    var vset = {}; (vRows || []).forEach(function (r) { vset[r.programme + '|' + r.module_id] = 1; });
     GET('sl_access', 'select=id,student_id,batch_code,programme,starts_on,ends_on,status,approved_by,approved_at,extension_note&order=created_at.desc', function (e1, aRows) {
       GET('sl_progress', 'select=student_id,programme,module_id,quiz_best,passed_at', function (e2, pRows) {
         GET('users', 'is_active=eq.true&select=name,role&order=name.asc', function (e3, uRows) {
@@ -8469,7 +8471,7 @@ window.gasGet = (function () {
             var d = SL_PROGRAMMES[k];
             progs[k] = { title: d.title, weeks: d.weeks.map(function (w) {
               return { n: w.n, title: w.title, test: { passed: passed[k + '|week-' + w.n] || 0 }, modules: w.modules.map(function (m) {
-                return { id: m.id, title: m.title, film: m.film || '', video: !!m.video, passed: passed[k + '|' + m.id] || 0 };
+                return { id: m.id, title: m.title, film: m.film || '', video: !!(m.video || vset[k + '|' + m.id]), passed: passed[k + '|' + m.id] || 0 };
               }) };
             }), finalPassed: passed[k + '|final'] || 0 };
           });
@@ -8478,6 +8480,7 @@ window.gasGet = (function () {
             batches: Object.keys(batches).map(function (k) { return batches[k]; }), today: today });
         });
       });
+    });
     });
   }
   function h_assignSmartLearningInternal(p, cb) {

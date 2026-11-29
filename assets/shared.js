@@ -8452,7 +8452,7 @@ window.gasGet = (function () {
     var vset = {}; (vRows || []).forEach(function (r) { vset[r.programme + '|' + r.module_id] = 1; });
     GET('sl_access', 'select=id,student_id,batch_code,programme,starts_on,ends_on,status,approved_by,approved_at,extension_note&order=created_at.desc', function (e1, aRows) {
       GET('sl_progress', 'select=student_id,programme,module_id,quiz_best,passed_at', function (e2, pRows) {
-        GET('users', 'is_active=eq.true&select=name,role&order=name.asc', function (e3, uRows) {
+        GET('users_public', 'is_active=eq.true&select=name,role&order=name.asc', function (e3, uRows) {
           var passed = {}, learners = {};
           (pRows || []).forEach(function (r) { if (r.passed_at) { var k = r.programme + '|' + r.module_id; passed[k] = (passed[k] || 0) + 1; } });
           var today = slTodayISO(), internal = [], batches = {};

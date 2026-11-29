@@ -8240,21 +8240,32 @@ window.gasGet = (function () {
   var SL_PROGRAMMES = {
     DG: { title: 'Smart Learning · Diamond Graduate', weeks: [
       { n: 1, title: 'Foundations of diamond', modules: [
-        { id: 'dg-evolution-1', title: 'Evolution of Diamonds · Part 1' },
-        { id: 'dg-evolution-2', title: 'Evolution of Diamonds · Part 2' },
+        { id: 'dg-welcome', title: 'Welcome to the programme (Module 0)' },
+        { id: 'dg-parts-polished', title: 'Parts of a Polished Diamond', film: 'Diamond Disassembled' },
+        { id: 'dg-evolution-1a', title: 'Evolution of Diamonds · 1A · Why diamonds are valued' },
+        { id: 'dg-evolution-1b', title: 'Evolution of Diamonds · 1B · Born in the Earth' },
+        { id: 'dg-evolution-2a', title: 'Evolution of Diamonds · 2A · Mining' },
+        { id: 'dg-evolution-2b', title: 'Evolution of Diamonds · 2B · From ore to brilliant' },
         { id: 'dg-morphology-1', title: 'Morphology of Rough · Part 1' },
         { id: 'dg-morphology-2', title: 'Morphology of Rough · Part 2' },
-        { id: 'dg-origin-of-rough', title: 'Origin of Rough', film: 'From Earth’s Depths' },
-        { id: 'dg-rough-trading', title: 'The Rough Diamond Trade' },
-        { id: 'dg-rough-sorting', title: 'Rough Diamond Sorting' } ] },
+        { id: 'dg-rough-sorting', title: 'Rough Diamond Sorting' },
+        { id: 'dg-planning-1', title: 'Rough Planning · Part 1' },
+        { id: 'dg-planning-2', title: 'Rough Planning · Part 2' },
+        { id: 'dg-origin-film', title: 'Origin of Rough · Film', film: 'From Earth’s Depths' },
+        { id: 'dg-origin-1', title: 'Origin of Rough · Part 1' },
+        { id: 'dg-origin-2', title: 'Origin of Rough · Part 2' },
+        { id: 'dg-rough-trading', title: 'The Rough Diamond Trade' } ] },
       { n: 2, title: 'Clarity', modules: [
-        { id: 'dg-clarity-inclusions', title: 'Clarity I · Inclusions & Blemishes', film: 'The Journey Inside a Diamond' },
-        { id: 'dg-clarity-grading', title: 'Clarity II · Grades & Plotting' } ] },
+        { id: 'dg-clarity-1a', title: 'Clarity I · A · Tools, light and views', film: 'The Journey Inside a Diamond' },
+        { id: 'dg-clarity-1b', title: 'Clarity I · B · The inclusions' },
+        { id: 'dg-clarity-1c', title: 'Clarity I · C · Blemishes and structure' },
+        { id: 'dg-clarity-2a', title: 'Clarity II · A · Weighing and the scale' },
+        { id: 'dg-clarity-2b', title: 'Clarity II · B · Plotting and tools' } ] },
       { n: 3, title: 'Colour and carat', modules: [
         { id: 'dg-colour-grading', title: 'Colour Grading', film: 'Mystery of Diamond Color' },
         { id: 'dg-measurements', title: 'Measurements & Carat Weight' } ] },
       { n: 4, title: 'Cut', modules: [
-        { id: 'dg-proportions', title: 'Estimating Proportions', film: 'Diamond Disassembled · Inside the Diamond' },
+        { id: 'dg-proportions', title: 'Estimating Proportions', film: 'Inside the Diamond' },
         { id: 'dg-cut-finish', title: 'Cut & Finish Grades', film: 'From Rough to Radiant' },
         { id: 'dg-fancy-shapes', title: 'Fancy Shapes' } ] },
       { n: 5, title: 'Identification', modules: [
@@ -8431,6 +8442,72 @@ window.gasGet = (function () {
     });
   }
 
+  /* ── Admin · Smart Learning tab (2026-11-27, per Sunil) ───────────────────────────────
+     Week-wise schedule, quizzes and tests for DG and CSG, learner counts, and manual
+     assignment of a programme to an internal team member for training. An internal grant
+     is an sl_access row with student_id 'STAFF:<NAME>' and batch_code 'INTERNAL-<DG|CSG>'. */
+  function slStaffKey(name) { return 'STAFF:' + String(name || '').trim().toUpperCase(); }
+  function h_getSmartLearningAdmin(p, cb) {
+    GET('sl_access', 'select=id,student_id,batch_code,programme,starts_on,ends_on,status,approved_by,approved_at,extension_note&order=created_at.desc', function (e1, aRows) {
+      GET('sl_progress', 'select=student_id,programme,module_id,quiz_best,passed_at', function (e2, pRows) {
+        GET('users', 'is_active=eq.true&select=name,role&order=name.asc', function (e3, uRows) {
+          var passed = {}, learners = {};
+          (pRows || []).forEach(function (r) { if (r.passed_at) { var k = r.programme + '|' + r.module_id; passed[k] = (passed[k] || 0) + 1; } });
+          var today = slTodayISO(), internal = [], batches = {};
+          (aRows || []).forEach(function (a) {
+            var active = slIsActive(a), bc = String(a.batch_code || '').toUpperCase();
+            if (/^INTERNAL-/.test(bc)) {
+              internal.push({ id: a.id, person: String(a.student_id).replace(/^STAFF:/, ''), programme: a.programme, startsOn: String(a.starts_on).slice(0, 10),
+                endsOn: slEffectiveEnd(a), status: a.status, active: active, by: a.approved_by || '', note: a.extension_note || '' });
+            } else if (active) {
+              var b = batches[a.programme + '|' + bc] || (batches[a.programme + '|' + bc] = { programme: a.programme, batch: bc, learners: 0, startsOn: String(a.starts_on).slice(0, 10), endsOn: slEffectiveEnd(a) });
+              b.learners++;
+            }
+          });
+          var progs = {};
+          Object.keys(SL_PROGRAMMES).forEach(function (k) {
+            var d = SL_PROGRAMMES[k];
+            progs[k] = { title: d.title, weeks: d.weeks.map(function (w) {
+              return { n: w.n, title: w.title, test: { passed: passed[k + '|week-' + w.n] || 0 }, modules: w.modules.map(function (m) {
+                return { id: m.id, title: m.title, film: m.film || '', video: !!m.video, passed: passed[k + '|' + m.id] || 0 };
+              }) };
+            }), finalPassed: passed[k + '|final'] || 0 };
+          });
+          cb(null, { status: 'ok', programmes: progs, rules: { passMicro: SL_PASS_MICRO, passTestPct: SL_PASS_TEST_PCT, accessMonths: SL_ACCESS_MONTHS, microQuestions: 5 },
+            people: (uRows || []).map(function (u) { return { name: u.name, role: u.role }; }), internal: internal,
+            batches: Object.keys(batches).map(function (k) { return batches[k]; }), today: today });
+        });
+      });
+    });
+  }
+  function h_assignSmartLearningInternal(p, cb) {
+    var prog = String(p.programme || '').toUpperCase(), person = String(p.person || '').trim();
+    if (!SL_PROGRAMMES[prog] || !person) { cb(null, { status: 'error', reason: 'Choose a person and a programme.' }); return; }
+    var days = Math.max(0, Math.min(730, parseInt(p.days, 10) || 0));
+    var start = slTodayISO(), end = days ? slAddDaysISO(start, days) : '2099-12-31';
+    var sid = slStaffKey(person), bc = 'INTERNAL-' + prog;
+    GET('sl_access', 'student_id=eq.' + encodeURIComponent(sid) + '&batch_code=eq.' + encodeURIComponent(bc) + '&limit=1', function (e, rows) {
+      var ex = rows && rows[0];
+      if (ex) {
+        PATCH('sl_access', 'id=eq.' + encodeURIComponent(ex.id), { starts_on: start, ends_on: end, status: 'Active', approved_by: p.adminName || 'Admin', approved_at: nowISO(), extension_note: String(p.note || '') }, function (e2) {
+          cb(null, e2 ? { status: 'error', reason: 'Could not update access: ' + String(e2) } : { status: 'ok', endsOn: end, updated: true });
+        });
+        return;
+      }
+      xhr('POST', 'sl_access', '', [{ student_id: sid, batch_code: bc, programme: prog, starts_on: start, ends_on: end, status: 'Active',
+        approved_by: p.adminName || 'Admin', approved_at: nowISO(), extension_note: String(p.note || '') }], 'return=minimal', function (eI) {
+        cb(null, eI ? { status: 'error', reason: 'Could not give access: ' + String(eI.message || eI) } : { status: 'ok', endsOn: end });
+      });
+    });
+  }
+  function h_revokeSmartLearningInternal(p, cb) {
+    var id = String(p.id || '');
+    if (!id) { cb(null, { status: 'error', reason: 'missing_params' }); return; }
+    PATCH('sl_access', 'id=eq.' + encodeURIComponent(id) + '&batch_code=like.INTERNAL-*', { status: 'Revoked' }, function (e) {
+      cb(null, e ? { status: 'error', reason: String(e) } : { status: 'ok' });
+    });
+  }
+
   /* Student portal: the programme with each module's state. */
   function h_getMySmartLearning(p, cb) {
     var sid = String(p.studentId || '').trim().toUpperCase();
@@ -8439,6 +8516,8 @@ window.gasGet = (function () {
       if (e) { cb(null, { status: 'error', reason: String(e) }); return; }
       if (!rows || !rows.length) { cb(null, { status: 'ok', programmes: [] }); return; }
       GET('sl_progress', 'student_id=eq.' + encodeURIComponent(sid), function (e2, pRows) {
+       GET('sl_videos', 'select=programme,module_id,url,poster', function (e3, vRows) {
+        var vids = {}; (vRows || []).forEach(function (r) { vids[r.programme + '|' + r.module_id] = r; });
         var prog = {}; (pRows || []).forEach(function (r) { prog[r.programme + '|' + r.module_id] = r; });
         var today = slTodayISO();
         var out = rows.map(function (a) {
@@ -8448,9 +8527,9 @@ window.gasGet = (function () {
             var mods = w.modules.map(function (m) {
               var pr = prog[a.programme + '|' + m.id] || {};
               var passed = !!pr.passed_at; total++; if (passed) done++;
-              var state = passed ? 'done' : (open ? (m.video ? 'open' : 'soon') : 'locked');
+              var hasVideo = !!(m.video || vids[a.programme + '|' + m.id]); var state = passed ? 'done' : (open ? (hasVideo ? 'open' : 'soon') : 'locked');
               if (!passed) open = false;
-              return { id: m.id, title: m.title, film: m.film || '', state: state, quizBest: pr.quiz_best == null ? null : pr.quiz_best };
+              var vr = vids[a.programme + '|' + m.id] || {}; return { id: m.id, title: m.title, film: m.film || '', state: state, quizBest: pr.quiz_best == null ? null : pr.quiz_best, programme: a.programme, videoUrl: state === 'locked' ? '' : (vr.url || ''), poster: vr.poster || '', attempts: pr.quiz_attempts || 0 };
             });
             var tp = prog[a.programme + '|week-' + w.n] || {};
             var testPassed = !!tp.passed_at;
@@ -8466,7 +8545,26 @@ window.gasGet = (function () {
             modulesDone: done, modulesTotal: total, passMicro: SL_PASS_MICRO, passTestPct: SL_PASS_TEST_PCT };
         });
         cb(null, { status: 'ok', programmes: out });
+       });
       });
+    });
+  }
+
+  /* Quiz: questions come without answers; grading happens in Postgres (sl_submit_quiz). */
+  function h_slStartQuiz(p, cb) {
+    RPC('sl_start_quiz', { p_student: String(p.studentId || ''), p_programme: String(p.programme || ''), p_module: String(p.moduleId || '') }, function (e, r) {
+      cb(null, e ? { status: 'error', reason: String(e) } : (r || { status: 'error', reason: 'empty' }));
+    });
+  }
+  function h_slMarkWatched(p, cb) {
+    RPC('sl_mark_watched', { p_student: String(p.studentId || ''), p_programme: String(p.programme || ''), p_module: String(p.moduleId || '') }, function (e, r) {
+      cb(null, e ? { status: 'error', reason: String(e) } : (r || { status: 'error', reason: 'empty' }));
+    });
+  }
+  function h_slSubmitQuiz(p, cb) {
+    var ans = {}; try { ans = typeof p.answers === 'string' ? JSON.parse(p.answers) : (p.answers || {}); } catch (x) {}
+    RPC('sl_submit_quiz', { p_attempt: String(p.attemptId || ''), p_answers: ans }, function (e, r) {
+      cb(null, e ? { status: 'error', reason: String(e) } : (r || { status: 'error', reason: 'empty' }));
     });
   }
 
@@ -15733,6 +15831,12 @@ window.gasGet = (function () {
       case 'submitSmartLearningExtension': return h_submitSmartLearningExtension(params, cb);
       case 'getSmartLearningStates':       return h_getSmartLearningStates(params, cb);
       case 'getMySmartLearning':           return h_getMySmartLearning(params, cb);
+      case 'slStartQuiz':                  return h_slStartQuiz(params, cb);
+      case 'slSubmitQuiz':                 return h_slSubmitQuiz(params, cb);
+      case 'slMarkWatched':                return h_slMarkWatched(params, cb);
+      case 'getSmartLearningAdmin':        return h_getSmartLearningAdmin(params, cb);
+      case 'assignSmartLearningInternal':  return h_assignSmartLearningInternal(params, cb);
+      case 'revokeSmartLearningInternal':  return h_revokeSmartLearningInternal(params, cb);
       case 'resendStudentWelcomeEmail': return h_resendEmail(params, cb);
       case 'getStudentProfile':         return h_studentProfile(params, cb);
       case 'getStudentAlumni':          return h_alumni(params, cb);

@@ -39,7 +39,13 @@
       body: JSON.stringify(args || {})
     }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
+  var SLCTX = null; // set by playSl(): a Smart Learning student watching a module (no staff session)
   function gate(filmId, purpose) {
+    if (SLCTX) return fetch('/api/push/sl-film-play', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student: SLCTX.student, module: filmId })
+    }).then(function (r) { return r.json(); });
     return fetch('/api/push/film-play', {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'X-Portal-Session': token() || '' },
@@ -235,9 +241,10 @@
     hls.attachMedia(v);
   }
 
+  function playSl(filmId, title, student) { SLCTX = { student: String(student || '') }; play(filmId, title); }
   function play(filmId, title) {
     var el = shell(title);
-    var prep = getPrep(filmId);
+    var prep = SLCTX ? null : getPrep(filmId);
     if (prep && hasCache()) {
       if (!token()) { fail(el, 'Please sign in to the portal to play the film.'); return; }
       // prepared copy: plays even with no internet; log the play when we can
@@ -345,6 +352,7 @@
   window.addEventListener('message', function (e) {
     if (!e.data || typeof e.data !== 'object' || e.data.type !== 'igi-film') return;
     if (!/^[a-z0-9-]{3,60}$/.test(String(e.data.id || ''))) return;
+    SLCTX = null;
     play(String(e.data.id), e.data.title ? String(e.data.title) : '');
   });
 
@@ -369,5 +377,5 @@
     }).catch(function () { box.innerHTML = '<div class="igf-note">Could not load. Check the connection.</div>'; });
   }
 
-  window.IGIFilms = { mount: mount, mountUsage: mountUsage, play: play, close: close, prepare: prepare, purgeExpired: purgeExpired };
+  window.IGIFilms = { mount: mount, mountUsage: mountUsage, play: function (id, t) { SLCTX = null; play(id, t); }, playSl: playSl, close: close, prepare: prepare, purgeExpired: purgeExpired };
 })();

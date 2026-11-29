@@ -9,7 +9,7 @@
 <script src="assets/work.js?v=6"></script>
 <script src="assets/lessons.js?v=16"></script>
 <script defer src="assets/hls.min.js?v=1.5.17"></script>
-<script defer src="assets/films.js?v=3"></script>
+<script defer src="assets/films.js?v=4"></script>
 <!-- Corporate/RTT client report. Shared with counselor.html so the document a client
      receives is byte-identical whichever portal issued it. -->
 <script src="assets/corp-report.js?v=3"></script>
@@ -1604,6 +1604,7 @@
       <button class="tab" id="tab-lessons-admin" style="display:none" onclick="switchAdminTab('t-lessons-admin');">📽 Lessons <span id="lessons-admin-badge" style="display:none;background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:4px"></span></button>
       <button class="tab" id="tab-library-admin" style="display:none" onclick="switchAdminTab('t-library-admin');">🏛 Lesson Library</button>
       <button class="tab" id="tab-films-admin" style="display:none" onclick="switchAdminTab('t-films-admin');">🎬 Films</button>
+      <button class="tab" id="tab-sl-admin" onclick="switchAdminTab('t-sl-admin');">🎓 Smart Learning</button>
       <button class="tab" onclick="switchAdminTab('t-inventory'); adminInitInventory();">📦 Inventory</button>
       <button class="tab" id="tab-work" onclick="switchAdminTab('t-work')">🧩 Work <span id="work-badge" style="display:none;background:#2563eb;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:3px;vertical-align:middle"></span></button>
       <button class="tab" id="tab-activity" onclick="switchAdminTab('t-activity')">🔔 Activity <span id="activity-badge" style="display:none;background:#e53935;color:#fff;border-radius:10px;font-size:10px;font-weight:700;padding:1px 6px;margin-left:4px;vertical-align:middle">0</span></button>
@@ -4304,6 +4305,23 @@
 
     <!-- Films: the IGI voice+music films (assets/films.js), streamed only inside the portal.
          2026-11-16, per Sunil. Same gate as Lessons; plays and class preparations are logged. -->
+    <!-- Smart Learning (DG and CSG): week-wise schedule, quizzes and tests, learner counts, and manual
+         assignment to internal team members for training. 2026-11-27, per Sunil. -->
+    <div id="t-sl-admin" class="tab-content">
+      <div class="card">
+        <div class="section-tag">Self-paced programmes</div>
+        <h2>🎓 Smart Learning</h2>
+        <p class="sub">The week-by-week schedule, the quiz after each episode and the weekly tests for Diamond Graduate and Coloured Stone Graduate. Students get access after HOD approval; use the box below to give the programme to someone on the team for training.</p>
+        <div id="sl-admin-mount" style="margin-top:14px"></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="section-tag">Internal team</div>
+        <h2>Assign to the team</h2>
+        <p class="sub">Give a team member a programme for a set period. It works like the other decks: they see the same weeks, quizzes and tests as a student.</p>
+        <div id="sl-assign-mount" style="margin-top:14px"></div>
+      </div>
+    </div>
+
     <div id="t-films-admin" class="tab-content">
       <div class="card">
         <div class="section-tag">Class films</div>
@@ -5664,6 +5682,7 @@ var A_MORE_ITEMS = [
   ['t-lessons-admin',     '📽', 'Lessons',                'lessons-admin-badge'],
   ['t-library-admin',     '🏛', 'Lesson Library',         null],
   ['t-films-admin',       '🎬', 'Films',                  null],
+  ['t-sl-admin',          '🎓', 'Smart Learning',         null],
   ['t-activity',          '🔔', 'Activity',               'activity-badge'],
   ['t-billing',           '💳', 'Revenue Billing',        null],
   ['t-rev-breakdown',     '📑', 'Revenue Breakdown',      null],
@@ -5784,6 +5803,7 @@ function switchAdminTab(tabId) {
     }
     return;
   }
+  if (tabId === 't-sl-admin') { slAdminLoad(); return; }
   if (tabId === 't-films-admin') {
     if (window.IGIFilms) { IGIFilms.mount('films-admin-mount'); IGIFilms.mountUsage('films-usage-mount'); }
     return;
@@ -15909,5 +15929,91 @@ switchAdminTab = function(tabId) {
   </div>
 </div>
 </div><!-- /s-main -->
+<script>
+/* Smart Learning admin tab. Data comes from shared.js handlers getSmartLearningAdmin / assignSmartLearningInternal / revokeSmartLearningInternal. */
+var _sl = { data: null, prog: 'DG', from: '' };
+function slAdminLoad() {
+  var m = document.getElementById('sl-admin-mount'); if (m && !_sl.data) m.innerHTML = '<div class="sub">Loading…</div>';
+  gasGet({ action: 'getSmartLearningAdmin' }, function (e, d) {
+    if (e || !d || d.status !== 'ok') { if (m) m.innerHTML = '<div class="sub">Could not load: ' + escHtml(String((d && d.reason) || e || 'error')) + '</div>'; return; }
+    _sl.data = d; if (!_sl.from) _sl.from = d.today; slAdminRender();
+  });
+}
+function slAddDays(iso, n) { var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function slFmt(iso) { var d = new Date(iso + 'T00:00:00Z'); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+function slAdminRender() {
+  var d = _sl.data, r = d.rules, P = d.programmes[_sl.prog], m = document.getElementById('sl-admin-mount');
+  var th = 'text-align:left;padding:8px 10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0';
+  var td = 'padding:9px 10px;border-bottom:1px solid #eef2f7;vertical-align:top;font-size:13px';
+  var html = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
+    ['DG', 'CSG'].map(function (k) { var on = k === _sl.prog;
+      return '<button type="button" class="btn ' + (on ? 'btn-primary' : 'btn-secondary') + '" onclick="_sl.prog=\'' + k + '\';slAdminRender()">' + (k === 'DG' ? 'Diamond Graduate' : 'Coloured Stone Graduate') + '</button>'; }).join('') +
+    '<span style="margin-left:auto;font-size:13px;color:#64748b">If access starts on <input type="date" value="' + escHtml(_sl.from) + '" onchange="_sl.from=this.value||_sl.from;slAdminRender()" style="margin-left:6px"></span></div>';
+  html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">' + [
+    ['Episode quiz', r.microQuestions + ' questions · pass ' + r.passMicro + ' of ' + r.microQuestions],
+    ['Weekly test', 'Pass ' + r.passTestPct + '%'], ['Final exam', 'Pass ' + r.passTestPct + '%'],
+    ['Access', r.accessMonths + ' months from approval']].map(function (x) {
+      return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px"><div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.06em">' + x[0] + '</div><div style="font-weight:700;font-size:13px">' + x[1] + '</div></div>'; }).join('') + '</div>';
+  if (!P.weeks.length) {
+    html += '<div class="sub" style="padding:14px;border:1px dashed #cbd5e1;border-radius:10px">The ' + escHtml(P.title.replace('Smart Learning · ', '')) + ' weeks are not set up yet. Once the plan is agreed they appear here with their quizzes and tests, and the same list drives what students see.</div>';
+  } else {
+    html += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="' + th + '">Week</th><th style="' + th + '">Episode</th><th style="' + th + '">Film</th><th style="' + th + '">Video</th><th style="' + th + '">Quiz</th><th style="' + th + '">Passed</th></tr></thead><tbody>';
+    P.weeks.forEach(function (w) {
+      var a = slAddDays(_sl.from, (w.n - 1) * 7), b = slAddDays(a, 6);
+      html += '<tr style="background:#f8fafc"><td colspan="6" style="' + td + ';font-weight:800">Week ' + w.n + ' · ' + escHtml(w.title) + ' <span style="font-weight:500;color:#64748b">· ' + slFmt(a) + ' – ' + slFmt(b) + '</span></td></tr>';
+      w.modules.forEach(function (x) {
+        html += '<tr><td style="' + td + '"></td><td style="' + td + '">' + escHtml(x.title) + '</td><td style="' + td + '">' + (x.film ? '🎬 ' + escHtml(x.film) : '–') + '</td><td style="' + td + '">' +
+          (x.video ? '<span style="color:#15803d;font-weight:700">Ready</span>' : '<span style="color:#b45309">Coming soon</span>') + '</td><td style="' + td + '">' + r.microQuestions + ' Qs · ' + r.passMicro + '/' + r.microQuestions + '</td><td style="' + td + '">' + x.passed + '</td></tr>';
+      });
+      html += '<tr><td style="' + td + '"></td><td style="' + td + ';font-weight:700" colspan="3">📝 Week ' + w.n + ' test</td><td style="' + td + '">Pass ' + r.passTestPct + '%</td><td style="' + td + '">' + w.test.passed + '</td></tr>';
+    });
+    var fa = slAddDays(_sl.from, P.weeks.length * 7), fb = slAddDays(fa, 6);
+    html += '<tr style="background:#f8fafc"><td colspan="6" style="' + td + ';font-weight:800">Week ' + (P.weeks.length + 1) + ' · Revision, final exam and practical <span style="font-weight:500;color:#64748b">· ' + slFmt(fa) + ' – ' + slFmt(fb) + '</span></td></tr>' +
+      '<tr><td style="' + td + '"></td><td style="' + td + ';font-weight:700" colspan="3">🏁 Final exam</td><td style="' + td + '">Pass ' + r.passTestPct + '%</td><td style="' + td + '">' + P.finalPassed + '</td></tr>' +
+      '<tr><td style="' + td + '"></td><td style="' + td + ';font-weight:700" colspan="5">🔬 Practical at the centre</td></tr>';
+    html += '</tbody></table></div><p class="sub" style="margin-top:8px">Dates assume a student works one week at a time from the start date shown; access runs ' + r.accessMonths + ' months.</p>';
+  }
+  var bs = d.batches.filter(function (b) { return b.programme === _sl.prog; });
+  html += '<h3 style="margin:18px 0 6px">Batches with access</h3>' + (bs.length ? '<div style="display:flex;gap:8px;flex-wrap:wrap">' + bs.map(function (b) {
+    return '<span style="border:1px solid #e2e8f0;border-radius:20px;padding:5px 12px;font-size:13px"><b>' + escHtml(b.batch) + '</b> · ' + b.learners + ' learners · until ' + slFmt(b.endsOn) + '</span>'; }).join('') + '</div>' : '<div class="sub">No batch has been given access yet.</div>');
+  m.innerHTML = html;
+  slAssignRender();
+}
+function slAssignRender() {
+  var d = _sl.data, m = document.getElementById('sl-assign-mount'); if (!m) return;
+  var opts = d.people.map(function (u) { return '<option value="' + escHtml(u.name) + '">' + escHtml(u.name) + ' · ' + escHtml(u.role || '') + '</option>'; }).join('');
+  var html = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
+    '<select id="sl-as-person"><option value="">Choose a person…</option>' + opts + '</select>' +
+    '<select id="sl-as-prog"><option value="DG">Diamond Graduate</option><option value="CSG">Coloured Stone Graduate</option></select>' +
+    '<select id="sl-as-days"><option value="90">for 3 months</option><option value="30">for 30 days</option><option value="180">for 6 months</option><option value="0">with no end date</option></select>' +
+    '<input id="sl-as-note" placeholder="Note (e.g. new counsellor, Mumbai)" style="min-width:220px">' +
+    '<button type="button" class="btn btn-primary" onclick="slAssign(this)">Give access</button></div>';
+  var rows = d.internal;
+  html += rows.length ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><tbody>' + rows.map(function (g) {
+    return '<tr><td style="padding:8px 10px;border-bottom:1px solid #eef2f7"><b>' + escHtml(g.person) + '</b></td><td style="padding:8px 10px;border-bottom:1px solid #eef2f7">' + (g.programme === 'DG' ? 'Diamond Graduate' : 'Coloured Stone Graduate') + '</td>' +
+      '<td style="padding:8px 10px;border-bottom:1px solid #eef2f7">' + (g.active ? (g.endsOn >= '2099' ? 'No end date' : 'Until ' + slFmt(g.endsOn)) : '<span style="color:#b45309">' + (g.status === 'Revoked' ? 'Removed' : 'Ended') + '</span>') + '</td>' +
+      '<td style="padding:8px 10px;border-bottom:1px solid #eef2f7;color:#64748b">' + escHtml(g.note || '') + '</td>' +
+      '<td style="padding:8px 10px;border-bottom:1px solid #eef2f7;text-align:right">' + (g.active ? '<button type="button" class="btn btn-secondary" onclick="slRevoke(\'' + escHtml(g.id) + '\',this)">Remove</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+    : '<div class="sub">Nobody on the team has been given access yet.</div>';
+  m.innerHTML = html;
+}
+function slAssign(btn) {
+  var p = document.getElementById('sl-as-person').value; if (!p) { showToast('Choose a person first', 'error'); return; }
+  btn.disabled = true;
+  gasGet({ action: 'assignSmartLearningInternal', person: p, programme: document.getElementById('sl-as-prog').value, days: document.getElementById('sl-as-days').value,
+    note: document.getElementById('sl-as-note').value, adminName: (adminUser && adminUser.name) || 'Admin' }, function (e, r) {
+    btn.disabled = false;
+    if (e || !r || r.status !== 'ok') { showToast((r && r.reason) || 'Could not give access', 'error'); return; }
+    showToast('Smart Learning given to ' + p); slAdminLoad();
+  });
+}
+function slRevoke(id, btn) {
+  btn.disabled = true;
+  gasGet({ action: 'revokeSmartLearningInternal', id: id }, function (e, r) {
+    if (e || !r || r.status !== 'ok') { btn.disabled = false; showToast((r && r.reason) || 'Could not remove', 'error'); return; }
+    showToast('Access removed'); slAdminLoad();
+  });
+}
+</script>
 </body>
 </html>

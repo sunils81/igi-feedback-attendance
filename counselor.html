@@ -26773,5 +26773,101 @@ window.showToast = function(message, type) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
 </script>
+
+<!-- ══ GROUPED NAVIGATION (2026-11-30, per Sunil). The 20-odd flat tabs are presented as
+     eight groups with a second row of sub-tabs. The original #main-tab-bar is kept in the
+     DOM (hidden) because role gating, badges and switchTab all key off its buttons — this
+     layer only reads them and calls the same switchTab(), so no panel logic changed. ══ -->
+<style>
+#main-tab-bar{display:none !important}
+#gnav{display:block}
+#gnav .gn-top{display:flex;gap:6px;flex-wrap:wrap;background:var(--navy);padding:8px 10px;border-radius:14px}
+#gnav .gn-sub{display:flex;gap:6px;flex-wrap:wrap;padding:8px 4px 2px}
+#gnav button{font:inherit;cursor:pointer;border:0;white-space:nowrap}
+#gnav .gn-top button{background:transparent;color:#e8ecf5;padding:10px 14px;border-radius:10px;font-weight:700;font-size:14px}
+#gnav .gn-top button:hover{background:rgba(255,255,255,.1)}
+#gnav .gn-top button.on{background:var(--gold,#C9A84C);color:var(--navy)}
+#gnav .gn-sub button{background:var(--white,#fff);color:var(--navy);border:1.5px solid var(--border,#ddd);padding:7px 13px;border-radius:999px;font-weight:600;font-size:13px}
+#gnav .gn-sub button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+#gnav .gn-b{display:inline-block;background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:6px}
+@media(max-width:768px){#gnav{display:none !important}}
+</style>
+<script>
+(function(){
+  var GROUPS = [
+    {k:'prospects', label:'🧭 Prospects', tabs:['prospects']},
+    {k:'work', label:'🧩 Work', tabs:['work']},
+    {k:'students', label:'👥 Students', tabs:['students','alumni']},
+    {k:'batches', label:'📋 Batches', tabs:['batches','mybatches']},
+    {k:'money', label:'💰 Money', tabs:['fees','billing','fee-record','cashfree','op-invoices']},
+    {k:'perf', label:'📈 Performance', tabs:['revenue','reports','corp-reports']},
+    {k:'attendance', label:'✅ Attendance', tabs:['attendance']},
+    {k:'diploma', label:'🎓 Diploma', tabs:['diplomas']},
+    {k:'inventory', label:'📦 Inventory', tabs:['inventory']},
+    {k:'more', label:'⋯ More', tabs:['crm','notebook','glossary','holidays']}
+  ];
+  var SUBLABEL = {students:'Students', alumni:'Alumni', batches:'Batch setup', mybatches:'My batches',
+    fees:'Fees', billing:'Revenue billing', 'fee-record':'Ledger', cashfree:'Cashfree recon', 'op-invoices':'Invoices & receipts',
+    revenue:'Targets & revenue', reports:'Reports', 'corp-reports':'Batch reports',
+    crm:'CRM', notebook:'My notebook', glossary:'Glossary', holidays:'Holidays'};
+  var openGroup = null, lastHtml = '';
+  function btn(t){ return document.getElementById('tab-'+t); }
+  function shown(t){ var b=btn(t); return !!b && b.style.display!=='none'; }
+  function badge(t){
+    var b=btn(t); if(!b) return 0;
+    var sp=b.querySelector('span[id$="badge"]');
+    if(!sp || sp.style.display==='none') return 0;
+    return parseInt(sp.textContent,10)||0;
+  }
+  function activeTab(){
+    var a=document.querySelector('.tab-content.active'); return a ? a.id.replace(/^t-/,'') : '';
+  }
+  function labelOf(g,t){
+    if(t==='diplomas'){ var b=btn(t); if(b&&b.textContent.trim()) return b.textContent.trim().replace(/^🎓\s*/,''); }
+    return SUBLABEL[t]||t;
+  }
+  function render(){
+    var host=document.getElementById('gnav'); if(!host) return;
+    if(typeof counselorMustChangePassword!=='undefined' && counselorMustChangePassword){ host.style.display='none'; return; }
+    host.style.display='';
+    var cur=activeTab(), curG=null;
+    var vis=GROUPS.map(function(g){ return {g:g, tabs:g.tabs.filter(shown)}; }).filter(function(x){return x.tabs.length;});
+    vis.forEach(function(x){ if(x.tabs.indexOf(cur)!==-1) curG=x.g.k; });
+    if(curG) openGroup=curG;
+    var top='', sub='';
+    vis.forEach(function(x){
+      var n=x.tabs.reduce(function(a,t){return a+badge(t);},0);
+      var on=(openGroup===x.g.k);
+      top+='<button class="'+(on?'on':'')+'" data-g="'+x.g.k+'">'+x.g.label+(n?'<span class="gn-b">'+n+'</span>':'')+'</button>';
+      if(on && x.tabs.length>1){
+        x.tabs.forEach(function(t){
+          var nb=badge(t);
+          sub+='<button class="'+(t===cur?'on':'')+'" data-t="'+t+'">'+labelOf(x.g,t)+(nb?'<span class="gn-b">'+nb+'</span>':'')+'</button>';
+        });
+      }
+    });
+    var html='<div class="gn-top">'+top+'</div>'+(sub?'<div class="gn-sub">'+sub+'</div>':'');
+    if(html===lastHtml) return;
+    lastHtml=html; host.innerHTML=html;
+  }
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('#gnav button'); if(!b) return;
+    if(b.dataset.t){ switchTab('t-'+b.dataset.t); return; }
+    var g=GROUPS.filter(function(x){return x.k===b.dataset.g;})[0]; if(!g) return;
+    var tabs=g.tabs.filter(shown); if(!tabs.length) return;
+    openGroup=g.k;
+    var cur=activeTab();
+    switchTab('t-'+(tabs.indexOf(cur)!==-1?cur:tabs[0]));
+  });
+  var orig=window.switchTab;
+  window.switchTab=function(id){ var r=orig.apply(this,arguments); lastHtml=''; render(); return r; };
+  function boot(){
+    var bar=document.getElementById('main-tab-bar'); if(!bar||document.getElementById('gnav')) return;
+    var host=document.createElement('div'); host.id='gnav'; bar.parentNode.insertBefore(host,bar);
+    render(); setInterval(render,1500);
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
+})();
+</script>
 </body>
 </html>

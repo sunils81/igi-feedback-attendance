@@ -35,7 +35,7 @@
   function rpc(fn, args) {
     return fetch(SB + '/rest/v1/rpc/' + fn, {
       method: 'POST', cache: 'no-store',
-      headers: { apikey: AK, Authorization: 'Bearer ' + AK, 'Content-Type': 'application/json', 'X-Portal-Session': token() || '' },
+      headers: { apikey: AK, Authorization: 'Bearer ' + AK, 'Content-Type': 'application/json', 'X-Portal-Session': token() || '' }, keepalive: true,
       body: JSON.stringify(args || {})
     }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
@@ -157,6 +157,7 @@
   var PL = null; // { el, hls, urls[], timer }
   function close() {
     if (!PL) return;
+    try { if (PL.flush) PL.flush(); } catch (e) {}
     try { if (PL.hls) PL.hls.destroy(); } catch (e) {}
     clearInterval(PL.timer);
     (PL.urls || []).forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
@@ -241,9 +242,31 @@
     hls.attachMedia(v);
   }
 
-  function playSl(filmId, title, student) { SLCTX = { student: String(student || '') }; play(filmId, title); }
+  function playSl(filmId, title, student, programme) { SLCTX = { student: String(student || ''), programme: String(programme || '') }; play(filmId, title); }
+  // Smart Learning watch tracking: plays, seconds watched and furthest point go to sl_watch_ping.
+  function track(el, module) {
+    var v = el.querySelector('video'), ctx = SLCTX, acc = 0, lastT = null, started = false, timer = null;
+    function send(secs, isNew) {
+      var args = { p_student: ctx.student, p_programme: ctx.programme, p_module: module, p_pos: Math.round((v.currentTime || 0) * 10) / 10,
+        p_dur: isFinite(v.duration) ? Math.round(v.duration * 10) / 10 : 0, p_secs: Math.round(secs * 10) / 10, p_new: !!isNew };
+      try { rpc('sl_watch_ping', args).catch(function () {}); } catch (e) {}
+    }
+    function flush(force) { if (acc >= 1 || (force && acc > 0)) { var a = acc; acc = 0; send(a, false); } }
+    v.addEventListener('playing', function () { lastT = v.currentTime; if (!started) { started = true; send(0, true); } });
+    v.addEventListener('timeupdate', function () {
+      if (v.paused) { lastT = null; return; }
+      var t = v.currentTime; if (lastT != null && t - lastT > 0 && t - lastT < 2.5) acc += t - lastT; lastT = t;
+    });
+    v.addEventListener('pause', function () { lastT = null; flush(true); });
+    v.addEventListener('ended', function () { lastT = null; flush(true); });
+    timer = setInterval(function () { flush(false); }, 20000);
+    var ph = function () { flush(true); };
+    window.addEventListener('pagehide', ph);
+    PL.flush = function () { flush(true); clearInterval(timer); window.removeEventListener('pagehide', ph); };
+  }
   function play(filmId, title) {
     var el = shell(title);
+    if (SLCTX && SLCTX.programme) track(el, filmId);
     var prep = SLCTX ? null : getPrep(filmId);
     if (prep && hasCache()) {
       if (!token()) { fail(el, 'Please sign in to the portal to play the film.'); return; }

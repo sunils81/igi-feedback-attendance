@@ -8507,6 +8507,8 @@ window.gasGet = (function () {
     GET('sl_access', 'select=*&order=created_at.desc', function (e1, aRows) {
       if (e1) { cb(null, { status: 'error', reason: String(e1) }); return; }
       GET('sl_progress', 'select=student_id,programme,module_id,quiz_best,quiz_attempts,passed_at,updated_at', function (e2, pRows) {
+       GET('sl_watch', 'select=student_id,programme,module_id,plays,seconds_watched,max_pos,duration,completed_at,last_played_at', function (e2w, wRows) {
+        var wat = {}; (e2w ? [] : (wRows || [])).forEach(function (r) { wat[String(r.student_id).toUpperCase() + '|' + r.programme + '|' + r.module_id] = r; });
         var bcs = {}; (aRows || []).forEach(function (a) { var bc = String(a.batch_code || ''); if (bc && !/^INTERNAL-/i.test(bc)) bcs[bc] = 1; });
         var list = Object.keys(bcs);
         var gotNames = function (sRows) {
@@ -8517,12 +8519,15 @@ window.gasGet = (function () {
             var sid = String(a.student_id || '').trim().toUpperCase(), key = sid + '|' + a.programme;
             if (seen[key]) return; seen[key] = 1;
             var def = SL_PROGRAMMES[a.programme]; if (!def) return;
-            var isStaff = /^STAFF:/.test(sid), total = 0, done = 0, wDone = 0, last = '';
+            var isStaff = /^STAFF:/.test(sid), total = 0, done = 0, wDone = 0, last = '', watched = 0, secs = 0;
             var weeks = def.weeks.map(function (w) {
               var mods = w.modules.map(function (m) {
                 var r = prog[sid + '|' + a.programme + '|' + m.id] || {}; total++;
                 if (r.passed_at) done++; if (r.updated_at && r.updated_at > last) last = r.updated_at;
-                return { title: m.title, best: r.quiz_best == null ? null : r.quiz_best, attempts: r.quiz_attempts || 0, passedAt: r.passed_at || '' };
+                var wr = wat[sid + '|' + a.programme + '|' + m.id] || null;
+                if (wr) { if (wr.completed_at) watched++; secs += Number(wr.seconds_watched || 0); if (wr.last_played_at && wr.last_played_at > last) last = wr.last_played_at; }
+                return { title: m.title, best: r.quiz_best == null ? null : r.quiz_best, attempts: r.quiz_attempts || 0, passedAt: r.passed_at || '',
+                  watch: wr ? { plays: wr.plays || 0, mins: Math.round(Number(wr.seconds_watched || 0) / 60), pct: wr.duration > 0 ? Math.min(100, Math.round(100 * wr.max_pos / wr.duration)) : 0, done: !!wr.completed_at } : null };
               });
               var t = prog[sid + '|' + a.programme + '|week-' + w.n] || {}; if (t.passed_at) wDone++;
               if (t.updated_at && t.updated_at > last) last = t.updated_at;
@@ -8532,7 +8537,7 @@ window.gasGet = (function () {
             var end = slEffectiveEnd(a), start = String(a.starts_on).slice(0, 10);
             var state = a.status !== 'Active' ? 'revoked' : (start > today ? 'upcoming' : (end >= today ? 'active' : 'ended'));
             out.push({ id: sid, name: isStaff ? sid.replace(/^STAFF:/, '') : (names[sid] || sid), staff: isStaff, batch: String(a.batch_code || ''), programme: a.programme,
-              state: state, startsOn: start, endsOn: end, modulesDone: done, modulesTotal: total, weeksPassed: wDone, weeksTotal: def.weeks.length,
+              state: state, startsOn: start, endsOn: end, modulesDone: done, modulesTotal: total, modulesWatched: watched, watchMins: Math.round(secs / 60), weeksPassed: wDone, weeksTotal: def.weeks.length,
               final: { best: f.quiz_best == null ? null : f.quiz_best, attempts: f.quiz_attempts || 0, passedAt: f.passed_at || '' },
               lastActive: last ? String(last).slice(0, 10) : '', weeks: weeks });
           });
@@ -8540,6 +8545,7 @@ window.gasGet = (function () {
         };
         if (!list.length) { gotNames([]); return; }
         GET('students', 'select=student_id,name,batch_code&batch_code=in.(' + list.map(encodeURIComponent).join(',') + ')&limit=5000', function (e3, sRows) { gotNames(sRows); });
+       });
       });
     });
   }

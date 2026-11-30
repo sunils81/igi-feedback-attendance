@@ -50,7 +50,7 @@ var SL_NOQUIZ = { 'dg-welcome': 1, 'dg-parts-polished': 1 }; // modules with no 
 function slPlay(id) {
   var m = null; (_slData || []).forEach(function(p) { (p.weeks || []).forEach(function(w) { w.modules.forEach(function(x) { if (x.id === id) m = x; }); }); });
   if (!window.IGIFilms) { alert('The video player is still loading. Please try again in a moment.'); return; }
-  IGIFilms.playSl(id, m ? m.title : '', slSid());
+  IGIFilms.playSl(id, m ? m.title : '', slSid(), m ? m.programme : '');
 }
 function slMarkWatched(prog, id) {
   gasGet({ action: 'slMarkWatched', studentId: slSid(), programme: prog, moduleId: id }, function(e, r) {

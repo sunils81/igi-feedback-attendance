@@ -8279,7 +8279,9 @@ window.gasGet = (function () {
         { id: 'dg-clarity-2a', title: 'Clarity II · A · Weighing and the scale' },
         { id: 'dg-clarity-2b', title: 'Clarity II · B · Plotting and tools' } ] },
       { n: 3, title: 'Colour and carat', modules: [
-        { id: 'dg-colour-grading', title: 'Colour Grading', film: 'Mystery of Diamond Color' },
+        { id: 'dg-colour-grading', title: 'Colour Grading · A · Colour and the D to Z scale', film: 'Mystery of Diamond Color' },
+        { id: 'dg-fancy-colour', title: 'Colour Grading · B · Fancy colours' },
+        { id: 'dg-colour-masters', title: 'Colour Grading · C · Grading with masters' },
         { id: 'dg-measurements', title: 'Measurements & Carat Weight' } ] },
       { n: 4, title: 'Cut', modules: [
         { id: 'dg-proportions', title: 'Estimating Proportions', film: 'Inside the Diamond' },
@@ -10132,7 +10134,7 @@ window.gasGet = (function () {
         var q7Presentation = 0, q8Punctuality = 0, q9RegularTests = 0;
         var isAnon = false;
         var studentName = '';
-        var parsedInstructor = '';
+        var parsedInstructor = '', parsedMain = '', parsedCoRating = 0, parsedCoComment = '';
 
         if (text.indexOf('{') === 0) {
           try {
@@ -10141,6 +10143,9 @@ window.gasGet = (function () {
             // Captured live at submission time — "whoever effectively taught this
             // session (main, or cover if active)". See h_submitFeedback.
             parsedInstructor = String(parsed.instructor || '').trim();
+            parsedMain = String(parsed.mainInstructor || '').trim();
+            parsedCoRating = Number(parsed.coInstructorRating || 0);
+            parsedCoComment = String(parsed.coInstructorComment || '').trim();
             q2 = Number(parsed.q2_clarity || 0);
             q3 = String(parsed.q3 || '').trim();
             q4 = String(parsed.q4 || '').trim();
@@ -10182,18 +10187,28 @@ window.gasGet = (function () {
           studentName = isAnon ? '[Anonymous]' : (stRow ? stRow.name : (r.student_name || 'Student ' + studentId));
         }
 
-        if (inst) {
-          if (!instructorStats[inst]) {
-            instructorStats[inst] = { name: inst, totalRating: 0, ratingCount: 0, sessions: {} };
+        // A joint-taught batch stores "Main & Co" as the label. Credit the feedback to EACH
+        // teacher (the co-instructor's own rating when the student gave one), otherwise it
+        // sits under a combined name that no instructor filter or stats row matches and the
+        // ratings look missing. 2026-11-30.
+        var instList = inst ? [inst] : [];
+        if (inst && inst.indexOf(' & ') !== -1) {
+          instList = inst.split(' & ').map(function(x) { return x.trim(); }).filter(Boolean);
+          if (parsedMain) instList.sort(function(x, y) { return (y === parsedMain) - (x === parsedMain); });
+        }
+        instList.forEach(function(nm, idx) {
+          var rt = (idx > 0 && parsedCoRating > 0) ? parsedCoRating : rating;
+          if (!instructorStats[nm]) {
+            instructorStats[nm] = { name: nm, totalRating: 0, ratingCount: 0, sessions: {} };
           }
-          if (rating > 0) {
-            instructorStats[inst].totalRating += rating;
-            instructorStats[inst].ratingCount += 1;
+          if (rt > 0) {
+            instructorStats[nm].totalRating += rt;
+            instructorStats[nm].ratingCount += 1;
           }
           if (r.session_code) {
-            instructorStats[inst].sessions[String(r.session_code).toUpperCase()] = 1;
+            instructorStats[nm].sessions[String(r.session_code).toUpperCase()] = 1;
           }
-        }
+        });
 
         var bObj = batchMap[String(r.batch_code || '').toUpperCase()];
         var course = r.course || (bObj ? bObj.course : '');
@@ -10228,6 +10243,18 @@ window.gasGet = (function () {
           timestamp: r.marked_at || ''
         };
 
+        if (instList.length > 1) {
+          // One row per teacher so each instructor's filter/drill-down finds it.
+          instList.forEach(function(nm, idx) {
+            var cr = Object.assign({}, feedbackRow);
+            cr.instructor = nm;
+            if (idx > 0 && parsedCoRating > 0) cr.rating = parsedCoRating;
+            if (idx > 0 && parsedCoComment) cr.q5 = parsedCoComment;
+            allFeedback.push(cr);
+            if (cr.q5 || cr.q6) comments.push(cr);
+          });
+          return;
+        }
         allFeedback.push(feedbackRow);
 
         // Only include entries that have meaningful free-text (q5 or q6) in the on-screen

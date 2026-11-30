@@ -8,6 +8,7 @@
 <script src="/assets/push-subscribe.js?v=2"></script>
 <script src="/assets/work.js?v=6"></script>
 <script src="/assets/lessons.js?v=17"></script>
+<script defer src="/assets/sl-staff.js?v=1"></script>
 <script defer src="/assets/hls.min.js?v=1.5.17"></script>
 <script defer src="/assets/films.js?v=4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -412,6 +413,7 @@
     <button class="tab" id="t-lessons-tab" onclick="iTab('t-lessons')">📽 Lessons <span id="lessons-badge" style="display:none;background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:3px;vertical-align:middle"></span></button>
     <button class="tab" id="t-library-tab" style="display:none" onclick="iTab('t-library')">🏛 Library</button>
     <button class="tab" id="t-films-tab" onclick="iTab('t-films')">🎬 Films</button>
+    <button class="tab" id="t-smartlearning-tab" onclick="iTab('t-smartlearning')">🎓 Smart Learning</button>
     <button class="tab" onclick="iTab('t-attendance')">👥 Attendance</button>
     <button class="tab" onclick="iTab('t-marks')">📝 Marks</button>
     <button class="tab" onclick="iTab('t-resources')">📚 Resources</button>
@@ -2066,6 +2068,16 @@
   <!-- ── FILMS: IGI voice+music films for DG / CSG classes (assets/films.js). 2026-11-16, per Sunil:
        stream inside the portal only (no downloads), adaptive quality so a weak connection lowers
        the quality instead of freezing, and "Prepare for class" keeps a locked 7-day copy on the laptop. ── -->
+  <!-- ── SMART LEARNING for staff (assets/sl-staff.js, 2026-11-30, per Sunil) -->
+  <div id="t-smartlearning" class="tab-content">
+    <div class="card">
+      <div class="section-tag">Self-paced</div>
+      <h2>🎓 Smart Learning</h2>
+      <p class="sub">Your own Smart Learning course: watch each module, pass its quiz, then the weekly tests. The HOD assigns the programme to you.</p>
+    </div>
+    <div id="sl-wrap" style="margin-top:12px"></div>
+  </div>
+
   <div id="t-films" class="tab-content">
     <div class="card">
       <div class="section-tag">Class films</div>
@@ -3463,6 +3475,7 @@ function iTab(id) {
   if (id==='t-lessons')    { mountLessonsTab(); }
   if (id==='t-library')    { if (window.IGILessons && IGILessons.mountReference) IGILessons.mountReference('library-mount'); }
   if (id==='t-films')      { if (window.IGIFilms) IGIFilms.mount('films-mount'); }
+  if (id==='t-smartlearning') { if (window.IGISLStaff) IGISLStaff.open(instructorName); }
   if (id==='t-attendance') { stopAttendanceRefresh(); if(!instructorBatchesCache||!instructorBatchesCache.length) loadInstructorBatches(); }
   if (id==='t-marks')      { if(!instructorBatchesCache||!instructorBatchesCache.length) loadInstructorBatches(); }
   if (id==='t-resources')  { syncResourcesBatchSelect(); }

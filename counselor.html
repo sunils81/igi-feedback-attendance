@@ -7,6 +7,8 @@
 <script src="/assets/shared.js?v=176"></script>
 <script src="/assets/push-subscribe.js?v=2"></script>
 <script src="/assets/work.js?v=6"></script>
+<script defer src="/assets/films.js?v=4"></script>
+<script defer src="/assets/sl-staff.js?v=1"></script>
 <!-- Corporate/RTT client report. Shared with admin.html so the document a client
      receives is byte-identical whichever portal issued it. -->
 <script src="/assets/corp-report.js?v=3"></script>
@@ -1841,6 +1843,7 @@
     <button class="tab" id="tab-alumni" onclick="switchTab('t-alumni')">🎓 Alumni</button>
     <button class="tab" id="tab-notebook" onclick="switchTab('t-notebook')">📓 My Notebook</button>
     <button class="tab" id="tab-glossary" onclick="switchTab('t-glossary')">📖 Glossary</button>
+    <button class="tab" id="tab-smartlearning" onclick="switchTab('t-smartlearning')">🎓 Smart Learning</button>
     <button class="tab" id="tab-mybatches" onclick="switchTab('t-mybatches')">🗂 My Batches</button>
     <button class="tab" id="tab-reports" onclick="switchTab('t-reports')">📊 Reports</button>
     <button class="tab" id="tab-corp-reports" onclick="switchTab('t-corp-reports')">🏢 Batch Reports</button>
@@ -3781,6 +3784,15 @@
         <button class="btn btn-outline" style="width:auto" onclick="cmpCloseFeeModal()">Cancel</button>
       </div>
     </div>
+  </div>
+
+  <!-- Smart Learning for staff (assets/sl-staff.js, 2026-11-30, per Sunil) -->
+  <div id="t-smartlearning" class="tab-content">
+    <div class="card">
+      <h2>🎓 Smart Learning</h2>
+      <p style="font-size:13px;color:#6B7280;margin-top:4px">Your own Smart Learning course: watch each module, pass its quiz, then the weekly tests. The HOD assigns the programme to you.</p>
+    </div>
+    <div id="sl-wrap" style="margin-top:12px"></div>
   </div>
 
   <div id="t-glossary" class="tab-content">
@@ -6342,6 +6354,7 @@ function switchTab(id) {
   if (cMnavEl) cMnavEl.classList.add('active');
 
   renderContextSummary(id);
+  if (id === 't-smartlearning' && window.IGISLStaff) IGISLStaff.open(counselorName);
   if (id === 't-glossary') {
     var glossRoot = document.getElementById('cmp-glossary-mount');
     if (glossRoot && !glossRoot.dataset.mounted && typeof GlossaryModule !== 'undefined') {
@@ -6504,6 +6517,7 @@ function renderCounselorMoreSheet() {
     ['Reports', '📊', 't-reports', null, null],
     ['Alumni', '🎓', 't-alumni', null, null],
     ['My Notebook', '📓', 't-notebook', null, null],
+    ['Smart Learning', '🎓', 't-smartlearning', null, null],
     ['Glossary', '📖', 't-glossary', null, null],
     ['Holidays', '🗓️', 't-holidays', null, null]
   ];

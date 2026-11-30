@@ -554,7 +554,7 @@ async function handleSlFilmPlay(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ status: 'error', reason: 'Method not allowed' });
   if (!SUPA_URL || !SUPA_KEY) return res.status(500).json({ status: 'error', reason: 'Server not configured' });
   const { student, module } = req.body || {};
-  if (!/^[A-Za-z0-9._\/-]{2,40}$/.test(String(student || '')) || !/^[a-z0-9-]{3,60}$/.test(String(module || ''))) {
+  if (!/^(STAFF:[A-Za-z0-9 .'-]{2,60}|[A-Za-z0-9._\/-]{2,40})$/.test(String(student || '')) || !/^[a-z0-9-]{3,60}$/.test(String(module || ''))) {
     return res.status(400).json({ status: 'error', reason: 'Invalid request' });
   }
   let gate;

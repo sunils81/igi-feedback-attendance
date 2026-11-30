@@ -26780,16 +26780,18 @@ window.showToast = function(message, type) {
      layer only reads them and calls the same switchTab(), so no panel logic changed. ══ -->
 <style>
 #main-tab-bar{display:none !important}
-#gnav{display:block}
-#gnav .gn-top{display:flex;gap:6px;flex-wrap:wrap;background:var(--navy);padding:8px 10px;border-radius:14px}
-#gnav .gn-sub{display:flex;gap:6px;flex-wrap:wrap;padding:8px 4px 2px}
+#gnav{display:block;background:var(--navy);border-radius:14px;overflow:hidden;margin-bottom:14px}
 #gnav button{font:inherit;cursor:pointer;border:0;white-space:nowrap}
-#gnav .gn-top button{background:transparent;color:#e8ecf5;padding:10px 14px;border-radius:10px;font-weight:700;font-size:14px}
+#gnav .gn-top{display:flex;gap:4px;padding:8px 10px}
+#gnav .gn-top button{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;color:#e8ecf5;padding:11px 8px;border-radius:10px;font-weight:700;font-size:14px}
 #gnav .gn-top button:hover{background:rgba(255,255,255,.1)}
 #gnav .gn-top button.on{background:var(--gold,#C9A84C);color:var(--navy)}
-#gnav .gn-sub button{background:var(--white,#fff);color:var(--navy);border:1.5px solid var(--border,#ddd);padding:7px 13px;border-radius:999px;font-weight:600;font-size:13px}
-#gnav .gn-sub button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-#gnav .gn-b{display:inline-block;background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:6px}
+#gnav .gn-sub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:rgba(255,255,255,.09);border-top:2px solid var(--gold,#C9A84C)}
+#gnav .gn-sub-l{color:#C9A84C;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-right:4px}
+#gnav .gn-sub button{background:rgba(255,255,255,.12);color:#fff;padding:9px 16px;border-radius:9px;font-weight:700;font-size:14px}
+#gnav .gn-sub button:hover{background:rgba(255,255,255,.22)}
+#gnav .gn-sub button.on{background:#fff;color:var(--navy);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+#gnav .gn-b{display:inline-block;background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:2px}
 @media(max-width:768px){#gnav{display:none !important}}
 </style>
 <script>
@@ -26834,19 +26836,19 @@ window.showToast = function(message, type) {
     var vis=GROUPS.map(function(g){ return {g:g, tabs:g.tabs.filter(shown)}; }).filter(function(x){return x.tabs.length;});
     vis.forEach(function(x){ if(x.tabs.indexOf(cur)!==-1) curG=x.g.k; });
     if(curG) openGroup=curG;
-    var top='', sub='';
+    var top='', sub='', subLabel='';
     vis.forEach(function(x){
       var n=x.tabs.reduce(function(a,t){return a+badge(t);},0);
       var on=(openGroup===x.g.k);
       top+='<button class="'+(on?'on':'')+'" data-g="'+x.g.k+'">'+x.g.label+(n?'<span class="gn-b">'+n+'</span>':'')+'</button>';
-      if(on && x.tabs.length>1){
+      if(on && x.tabs.length>1){ subLabel=x.g.label.replace(/^\S+\s/,'');
         x.tabs.forEach(function(t){
           var nb=badge(t);
           sub+='<button class="'+(t===cur?'on':'')+'" data-t="'+t+'">'+labelOf(x.g,t)+(nb?'<span class="gn-b">'+nb+'</span>':'')+'</button>';
         });
       }
     });
-    var html='<div class="gn-top">'+top+'</div>'+(sub?'<div class="gn-sub">'+sub+'</div>':'');
+    var html='<div class="gn-top">'+top+'</div>'+(sub?'<div class="gn-sub"><span class="gn-sub-l">'+subLabel+' ›</span>'+sub+'</div>':'');
     if(html===lastHtml) return;
     lastHtml=html; host.innerHTML=html;
   }

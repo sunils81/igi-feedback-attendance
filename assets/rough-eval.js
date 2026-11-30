@@ -1,6 +1,6 @@
 /* Rough Diamond Evaluation Sheet as a calculator (2026-11-30, per Sunil and the DG instructor).
    Mirrors the IGI "Rough Diamond Evaluation Sheet": plan up to three polished stones, work out the
-   yield, price each stone (per-ct price typed in by the instructor from the Rapaport list; no price
+   yield, price each stone (per-ct price typed in by the instructor from the polished price list; no price
    list is stored here), subtract the expenses, and get the price of the rough.
    Mount: IGIRoughEval.mount('element-id'). The percentages are TEACHING ASSUMPTIONS, not market rates. */
 (function () {
@@ -50,7 +50,7 @@
         '<div style="margin-top:8px;font-size:13px;color:#334155">Polished value <b style="float:right">' + money(c.vals[i]) + '</b></div></div>';
     });
     h += '</div><div style="margin-top:10px;padding:10px 12px;background:#f8fafc;border-radius:10px;font-size:13.5px"><b>Total polished wt.</b> ' + (Math.round(c.tp * 1000) / 1000) + ' ct &nbsp;·&nbsp; <b>Yield</b> = (' + (Math.round(c.tp * 1000) / 1000) + ' ÷ ' + (c.rw || 0) + ') × 100 = <b style="color:#15803d">' + (Math.round(c.yld * 10) / 10) + ' %</b></div>' +
-      '<div style="font-size:11.5px;color:#64748b;margin-top:6px">Price per ct: type the value from the Rapaport price list for each planned stone (shape, size, colour, clarity). No price list is stored in this tool.</div>' +
+      '<div style="font-size:11.5px;color:#64748b;margin-top:6px">Price per ct: type the value from the polished price list for each planned stone (shape, size, colour, clarity). No price list is stored in this tool.</div>' +
       '<div style="' + sec + '">Pricing and expenses</div><div style="max-width:620px">' +
       row('Polish value (total)', money(c.pv), true) +
       row('Manufacturing cost', money(c.mfg), false, 'approx ' + inpA('mfg') + ' US$ per ct of rough wt.') +

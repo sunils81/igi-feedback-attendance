@@ -120,6 +120,20 @@ function slSubmit() {
     slModal(body);
   });
 }
+
+/* Practice tool: the Rough Diamond Evaluation Sheet (assets/rough-eval.js), shown under the DG programme. */
+function slPracticeCard(p) {
+  if (!p || p.programme !== 'DG' || !window.IGIRoughEval) return '';
+  return '<div class="card" style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="font-size:26px">💎</div>' +
+    '<div style="flex:1;min-width:200px"><div style="font-weight:800;color:#0d1b2e">Practice: Rough Diamond Evaluation Sheet</div>' +
+    '<div style="font-size:12.5px;color:#6B7280;margin-top:2px">Plan the stones, work out the yield and the price of the rough. You can print the sheet too.</div></div>' +
+    '<button class="slbtn" onclick="slOpenRoughSheet()">Open the sheet</button></div>';
+}
+function slOpenRoughSheet() {
+  slModal('<div id="sl-rough-mount" style="padding-top:8px"></div>');
+  var m = document.getElementById('sl-modal'); if (m) m.firstChild.style.maxWidth = '980px';
+  IGIRoughEval.mount('sl-rough-mount');
+}
 function renderSmartLearning(list) {
   var wrap = document.getElementById('sl-wrap'); if (!wrap) return;
   wrap.innerHTML = list.map(function(p) {
@@ -162,7 +176,7 @@ function renderSmartLearning(list) {
     if (!(p.weeks || []).length) weeks = '<div class="card" style="font-size:13px;color:#6B7280">Your course outline is being prepared. The HOD will let you know when the first module opens.</div>';
     var fin = (p.weeks || []).length ? '<div class="card" style="padding:0;overflow:hidden">' +
       slStateRow(allPassed ? '🎓' : '🔒', 'Final exam', p.passTestPct + '% to pass · then your practical at the centre', allPassed ? 'Ask the HOD for the date' : 'Opens after all weekly tests', allPassed ? 'open' : 'locked') + '</div>' : '';
-    return head + rules + weeks + fin;
+    return head + rules + weeks + fin + slPracticeCard(p);
   }).join('<div style="height:20px"></div>');
 }
 
@@ -182,5 +196,5 @@ window.IGISLStaff = {
     });
   }
 };
-['slFmt','slStateRow','escapeHtmlSL','slModal','slCloseModal','slFindModule','slPlay','slMarkWatched','slOpenModule','slStartQuiz','slRenderQuiz','slPick','slSubmit','renderSmartLearning'].forEach(function (n) { try { window[n] = eval(n); } catch (x) {} });
+['slPracticeCard','slOpenRoughSheet','slFmt','slStateRow','escapeHtmlSL','slModal','slCloseModal','slFindModule','slPlay','slMarkWatched','slOpenModule','slStartQuiz','slRenderQuiz','slPick','slSubmit','renderSmartLearning'].forEach(function (n) { try { window[n] = eval(n); } catch (x) {} });
 })();

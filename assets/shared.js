@@ -8500,6 +8500,49 @@ window.gasGet = (function () {
     });
     });
   }
+
+  /* Admin · Smart Learning · learner progress (2026-11-30, per Sunil): one row per learner with
+     modules passed, quiz best score and attempts per module, weekly test and final scores. */
+  function h_getSmartLearningLearners(p, cb) {
+    GET('sl_access', 'select=*&order=created_at.desc', function (e1, aRows) {
+      if (e1) { cb(null, { status: 'error', reason: String(e1) }); return; }
+      GET('sl_progress', 'select=student_id,programme,module_id,quiz_best,quiz_attempts,passed_at,updated_at', function (e2, pRows) {
+        var bcs = {}; (aRows || []).forEach(function (a) { var bc = String(a.batch_code || ''); if (bc && !/^INTERNAL-/i.test(bc)) bcs[bc] = 1; });
+        var list = Object.keys(bcs);
+        var gotNames = function (sRows) {
+          var names = {}; (sRows || []).forEach(function (r) { names[String(r.student_id).trim().toUpperCase()] = r.name; });
+          var prog = {}; (pRows || []).forEach(function (r) { prog[String(r.student_id).toUpperCase() + '|' + r.programme + '|' + r.module_id] = r; });
+          var today = slTodayISO(), seen = {}, out = [];
+          (aRows || []).forEach(function (a) {
+            var sid = String(a.student_id || '').trim().toUpperCase(), key = sid + '|' + a.programme;
+            if (seen[key]) return; seen[key] = 1;
+            var def = SL_PROGRAMMES[a.programme]; if (!def) return;
+            var isStaff = /^STAFF:/.test(sid), total = 0, done = 0, wDone = 0, last = '';
+            var weeks = def.weeks.map(function (w) {
+              var mods = w.modules.map(function (m) {
+                var r = prog[sid + '|' + a.programme + '|' + m.id] || {}; total++;
+                if (r.passed_at) done++; if (r.updated_at && r.updated_at > last) last = r.updated_at;
+                return { title: m.title, best: r.quiz_best == null ? null : r.quiz_best, attempts: r.quiz_attempts || 0, passedAt: r.passed_at || '' };
+              });
+              var t = prog[sid + '|' + a.programme + '|week-' + w.n] || {}; if (t.passed_at) wDone++;
+              if (t.updated_at && t.updated_at > last) last = t.updated_at;
+              return { n: w.n, title: w.title, modules: mods, test: { best: t.quiz_best == null ? null : t.quiz_best, attempts: t.quiz_attempts || 0, passedAt: t.passed_at || '' } };
+            });
+            var f = prog[sid + '|' + a.programme + '|final'] || {};
+            var end = slEffectiveEnd(a), start = String(a.starts_on).slice(0, 10);
+            var state = a.status !== 'Active' ? 'revoked' : (start > today ? 'upcoming' : (end >= today ? 'active' : 'ended'));
+            out.push({ id: sid, name: isStaff ? sid.replace(/^STAFF:/, '') : (names[sid] || sid), staff: isStaff, batch: String(a.batch_code || ''), programme: a.programme,
+              state: state, startsOn: start, endsOn: end, modulesDone: done, modulesTotal: total, weeksPassed: wDone, weeksTotal: def.weeks.length,
+              final: { best: f.quiz_best == null ? null : f.quiz_best, attempts: f.quiz_attempts || 0, passedAt: f.passed_at || '' },
+              lastActive: last ? String(last).slice(0, 10) : '', weeks: weeks });
+          });
+          cb(null, { status: 'ok', learners: out, today: today });
+        };
+        if (!list.length) { gotNames([]); return; }
+        GET('students', 'select=student_id,name,batch_code&batch_code=in.(' + list.map(encodeURIComponent).join(',') + ')&limit=5000', function (e3, sRows) { gotNames(sRows); });
+      });
+    });
+  }
   function h_assignSmartLearningInternal(p, cb) {
     var prog = String(p.programme || '').toUpperCase(), person = String(p.person || '').trim();
     if (!SL_PROGRAMMES[prog] || !person) { cb(null, { status: 'error', reason: 'Choose a person and a programme.' }); return; }
@@ -15892,6 +15935,7 @@ window.gasGet = (function () {
       case 'slSubmitQuiz':                 return h_slSubmitQuiz(params, cb);
       case 'slMarkWatched':                return h_slMarkWatched(params, cb);
       case 'getSmartLearningAdmin':        return h_getSmartLearningAdmin(params, cb);
+      case 'getSmartLearningLearners':     return h_getSmartLearningLearners(params, cb);
       case 'assignSmartLearningInternal':  return h_assignSmartLearningInternal(params, cb);
       case 'revokeSmartLearningInternal':  return h_revokeSmartLearningInternal(params, cb);
       case 'resendStudentWelcomeEmail': return h_resendEmail(params, cb);

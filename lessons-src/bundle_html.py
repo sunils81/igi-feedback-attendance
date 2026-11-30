@@ -88,7 +88,9 @@ document.addEventListener('DOMContentLoaded',function(){document.body.appendChil
 addEventListener('keydown',function(e){if(e.key!=='Escape'||document.fullscreenElement)return;
  if(document.querySelector('#menu.open,#lightbox.open,#notesP.open'))return; setTimeout(ex,0)});
 })();</script>'''
-html = html.replace('</body>', hook + '\n</body>', 1) if '</body>' in html else html + hook
+# the real </body> is the last one: a deck's scripts can contain '</body>' in strings (e.g. a presenter-view window)
+at = html.rfind('</body>')
+html = html[:at] + hook + '\n' + html[at:] if at >= 0 else html + hook
 
 os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)
 out = os.path.join(ROOT, 'dist', slug + '.html')

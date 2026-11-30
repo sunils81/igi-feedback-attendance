@@ -211,3 +211,13 @@ slide and a clock; share only the deck window on Zoom/Teams), **📱 Phone remot
 `deck-remote.html`). The remote uses Supabase Realtime broadcast on channel `igi-deck-remote-CODE` (anon key, nothing
 stored); it needs internet on both laptop and phone. Code: `engine/foot.html` and `engine/head.html`; decks without notes
 are unchanged. First deck with notes: `igi-team-bd-pitch` (notes written by `team_training/bd_notes.py`).
+
+## The LGD Opportunity (2026-11-30)
+`lgd-opportunity` (course `The LGD Opportunity`, day 1): John Pollard's US lab-grown business masterclass, 220 slides, bundled
+from `IGI-LGD-Masterclass/09-lgd-opportunity-masterclass/LGD-Opportunity-Masterclass.html` (presenter build) with
+`bundle_html.py` (15.7 MB, videos dropped, posters kept). Keeps the course's own notes (N, live note edits from `lgd_notes` in
+this database), presenter view (V), phone remote (R, served from igi-lgd-opportunity.netlify.app/remote) and quizzes.
+Library only: the HOD sees it; anyone else when the HOD ticks "The LGD Opportunity (US)" on their Library access.
+Access: `supabase/migrations/migration_lesson_lgd_opportunity.sql` (applied 2026-11-30).
+Rebuild after deck edits: run `src/build.py` in the masterclass folder, then `bundle_html.py <that html> lgd-opportunity` and `upload.py lgd-opportunity`.
+`bundle_html.py` now puts its Exit hook before the LAST `</body>` (the LGD presenter-view script contains a `</body>` string).

@@ -8437,6 +8437,88 @@ window.gasGet = (function () {
     });
   }
 
+  /* ── Smart Learning REVISION for regular Diamond Graduate batches (2026-11-30, per Sunil) ──
+     HOD or counsellor switches it On/Off per batch. On: each student gets an sl_access row with
+     kind 'revision' from the batch start date. Week N of the programme opens on batch week N
+     (start date + 7 x (N-1) days); quizzes are optional; no weekly tests, final or certificate.
+     Batches up to March 2027 run 6 weeks, from April 2027 7 weeks; access runs the batch length
+     plus SL_REVISION_TAIL_DAYS. Off: the rows become 'Paused' (On again resumes them).
+     Pressing On again also adds students who joined the batch later.
+     Tables: sl_access.kind, sl_batch_revision (supabase/migration_sl_revision.sql). */
+  var SL_REVISION_COURSES = { 'diamond graduate': 'DG' };
+  var SL_REVISION_TAIL_DAYS = 28;
+  function slRevisionWeeksFor(start) { return String(start || '').slice(0, 10) >= '2027-04-01' ? 7 : 6; }
+
+  function h_getSmartLearningRevision(p, cb) {
+    GET('sl_batch_revision', 'select=batch_code,enabled,weeks,starts_on,ends_on,set_by,set_at', function (e, rows) {
+      GET('sl_access', 'kind=eq.revision&select=batch_code,status', function (e2, aRows) {
+        var out = {}, cnt = {};
+        (aRows || []).forEach(function (a) { var k = String(a.batch_code).toUpperCase(); cnt[k] = (cnt[k] || 0) + (a.status === 'Active' ? 1 : 0); });
+        (rows || []).forEach(function (r) {
+          var k = String(r.batch_code).toUpperCase();
+          out[k] = { enabled: !!r.enabled, weeks: r.weeks, startsOn: r.starts_on, endsOn: r.ends_on, setBy: r.set_by || '', setAt: r.set_at || '', count: cnt[k] || 0 };
+        });
+        if (String(p.withBatches) !== 'true') { cb(null, { status: 'ok', states: out }); return; }
+        var since = slAddDaysISO(slTodayISO(), -150);
+        GET('batches', 'course=eq.Diamond%20Graduate&start_date=gte.' + since + '&select=batch_code,centre,start_date&order=start_date.desc&limit=200', function (e3, bRows) {
+          cb(null, { status: 'ok', states: out, batches: (bRows || []).map(function (b) { return { batchCode: String(b.batch_code).toUpperCase(), centre: b.centre || '', startDate: String(b.start_date || '').slice(0, 10), weeks: slRevisionWeeksFor(b.start_date) }; }) });
+        });
+      });
+    });
+  }
+
+  function h_setSmartLearningRevision(p, cb) {
+    var bc = String(p.batchCode || '').trim().toUpperCase(), on = String(p.enabled) === 'true' || p.enabled === true;
+    var by = String(p.by || p.counselorName || p.adminName || '').trim() || 'Staff';
+    if (!bc) { cb(null, { status: 'error', reason: 'Missing batch.' }); return; }
+    var saveFlag = function (fields, done) {
+      GET('sl_batch_revision', 'batch_code=eq.' + encodeURIComponent(bc) + '&select=batch_code&limit=1', function (e, rows) {
+        var body = Object.assign({ set_by: by, set_at: nowISO() }, fields);
+        if (rows && rows.length) PATCH('sl_batch_revision', 'batch_code=eq.' + encodeURIComponent(bc), body, function (e2) { done(e2); });
+        else POST('sl_batch_revision', null, Object.assign({ batch_code: bc }, body), function (e2) { done(e2); });
+      });
+    };
+    if (!on) {
+      PATCH('sl_access', 'batch_code=eq.' + encodeURIComponent(bc) + '&kind=eq.revision&status=eq.Active', { status: 'Paused' }, function (e) {
+        if (e) { cb(null, { status: 'error', reason: 'Could not switch it off: ' + String(e) }); return; }
+        saveFlag({ enabled: false }, function (e2) { cb(null, e2 ? { status: 'error', reason: String(e2) } : { status: 'ok', enabled: false }); });
+      });
+      return;
+    }
+    GET('batches', 'batch_code=eq.' + encodeURIComponent(bc) + '&select=batch_code,course,start_date&limit=1', function (eB, bRows) {
+      var b = bRows && bRows[0];
+      if (eB || !b) { cb(null, { status: 'error', reason: 'Batch ' + bc + ' was not found.' }); return; }
+      var prog = SL_REVISION_COURSES[String(b.course || '').trim().toLowerCase()];
+      if (!prog) { cb(null, { status: 'error', reason: 'Revision access is available for Diamond Graduate batches only.' }); return; }
+      var start = String(b.start_date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) { cb(null, { status: 'error', reason: 'This batch has no start date yet.' }); return; }
+      var weeks = parseInt(p.weeks, 10) || slRevisionWeeksFor(start);
+      var end = slAddDaysISO(start, weeks * 7 + SL_REVISION_TAIL_DAYS);
+      slStudentIdsForBatch(bc, function (studs) {
+        GET('sl_access', 'batch_code=eq.' + encodeURIComponent(bc) + '&select=id,student_id,kind,status', function (eA, aRows) {
+          var have = {}; (aRows || []).forEach(function (r) { have[String(r.student_id).toUpperCase()] = r; });
+          var add = studs.filter(function (s) { return !have[s.id]; }).map(function (s) {
+            return { student_id: s.id, batch_code: bc, programme: prog, kind: 'revision', starts_on: start, ends_on: end,
+              approved_by: by, approved_at: nowISO(), status: 'Active' };
+          });
+          var finish = function () {
+            PATCH('sl_access', 'batch_code=eq.' + encodeURIComponent(bc) + '&kind=eq.revision', { status: 'Active', starts_on: start, ends_on: end }, function (eP) {
+              if (eP) { cb(null, { status: 'error', reason: 'Could not switch it on: ' + String(eP) }); return; }
+              saveFlag({ enabled: true, weeks: weeks, starts_on: start, ends_on: end }, function (e2) {
+                cb(null, e2 ? { status: 'error', reason: String(e2) } : { status: 'ok', enabled: true, added: add.length, students: studs.length, weeks: weeks, endsOn: end });
+              });
+            });
+          };
+          if (!add.length) { finish(); return; }
+          xhr('POST', 'sl_access', '', add, 'return=minimal', function (eI) {
+            if (eI) { cb(null, { status: 'error', reason: 'Could not give access: ' + String(eI.message || eI) }); return; }
+            finish();
+          });
+        });
+      });
+    });
+  }
+
   /* Counsellor batch cards: latest request state and how many students have access. */
   function h_getSmartLearningStates(p, cb) {
     GET('hod_approvals', 'type=eq.SmartLearning&order=created_at.desc&select=ref_code,status,actioned_by,actioned_at,notes', function (e, rows) {
@@ -8536,7 +8618,7 @@ window.gasGet = (function () {
             var f = prog[sid + '|' + a.programme + '|final'] || {};
             var end = slEffectiveEnd(a), start = String(a.starts_on).slice(0, 10);
             var state = a.status !== 'Active' ? 'revoked' : (start > today ? 'upcoming' : (end >= today ? 'active' : 'ended'));
-            out.push({ id: sid, name: isStaff ? sid.replace(/^STAFF:/, '') : (names[sid] || sid), staff: isStaff, batch: String(a.batch_code || ''), programme: a.programme,
+            out.push({ id: sid, name: isStaff ? sid.replace(/^STAFF:/, '') : (names[sid] || sid), staff: isStaff, batch: String(a.batch_code || ''), programme: a.programme, revision: a.kind === 'revision',
               state: state, startsOn: start, endsOn: end, modulesDone: done, modulesTotal: total, modulesWatched: watched, watchMins: Math.round(secs / 60), weeksPassed: wDone, weeksTotal: def.weeks.length,
               final: { best: f.quiz_best == null ? null : f.quiz_best, attempts: f.quiz_attempts || 0, passedAt: f.passed_at || '' },
               lastActive: last ? String(last).slice(0, 10) : '', weeks: weeks });
@@ -8591,6 +8673,28 @@ window.gasGet = (function () {
         var today = slTodayISO();
         var out = rows.map(function (a) {
           var def = SL_PROGRAMMES[a.programme] || { title: a.programme, weeks: [] };
+          if (a.kind === 'revision') {
+            // revision: week N opens on batch week N; no quiz gating, no weekly tests, no final
+            var rs = String(a.starts_on).slice(0, 10), re = slEffectiveEnd(a);
+            var wkNow = Math.floor((new Date(today + 'T00:00:00Z') - new Date(rs + 'T00:00:00Z')) / 86400000 / 7) + 1;
+            var rt = 0, rd = 0;
+            var rweeks = def.weeks.map(function (w) {
+              var wOpen = a.status === 'Active' && wkNow >= w.n, opensOn = slAddDaysISO(rs, 7 * (w.n - 1));
+              var mods = w.modules.map(function (m) {
+                var pr = prog[a.programme + '|' + m.id] || {}, passed = !!pr.passed_at; rt++; if (passed) rd++;
+                var hasVideo = !!(m.video || vids[a.programme + '|' + m.id]);
+                var st = !wOpen ? 'locked' : (passed ? 'done' : (hasVideo ? 'open' : 'soon'));
+                var vr = vids[a.programme + '|' + m.id] || {};
+                return { id: m.id, title: m.title, film: m.film || '', state: st, quizBest: pr.quiz_best == null ? null : pr.quiz_best, programme: a.programme,
+                  videoUrl: st === 'locked' ? '' : (vr.url || ''), poster: vr.poster || '', attempts: pr.quiz_attempts || 0 };
+              });
+              return { n: w.n, title: w.title, modules: mods, test: { state: 'hidden', best: null }, opensOn: opensOn, weekOpen: wOpen };
+            });
+            var rstate = a.status !== 'Active' ? 'paused' : (rs > today ? 'upcoming' : (re >= today ? 'active' : 'closed'));
+            return { programme: a.programme, title: def.title, batchCode: a.batch_code, startsOn: rs, endsOn: re, revision: true,
+              state: rstate, daysLeft: Math.round((new Date(re + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000), extended: false, weeks: rweeks,
+              modulesDone: rd, modulesTotal: rt, passMicro: SL_PASS_MICRO, passTestPct: SL_PASS_TEST_PCT };
+          }
           var open = true, total = 0, done = 0;
           var weeks = def.weeks.map(function (w) {
             var mods = w.modules.map(function (m) {
@@ -15936,6 +16040,8 @@ window.gasGet = (function () {
       case 'submitSmartLearningRequest':   return h_submitSmartLearningRequest(params, cb);
       case 'submitSmartLearningExtension': return h_submitSmartLearningExtension(params, cb);
       case 'getSmartLearningStates':       return h_getSmartLearningStates(params, cb);
+      case 'getSmartLearningRevision':     return h_getSmartLearningRevision(params, cb);
+      case 'setSmartLearningRevision':     return h_setSmartLearningRevision(params, cb);
       case 'getMySmartLearning':           return h_getMySmartLearning(params, cb);
       case 'slStartQuiz':                  return h_slStartQuiz(params, cb);
       case 'slSubmitQuiz':                 return h_slSubmitQuiz(params, cb);

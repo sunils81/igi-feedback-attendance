@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>Smart Learning demo · IGI School of Gemology</title>
+<style>
+  :root { --bg:#0b1a3a; --bg2:#12275a; --card:#14295c; --line:#2a4280; --gold:#e8c878; --text:#f3f6ff; --mute:#a9b7d9; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: radial-gradient(1200px 700px at 50% -10%, var(--bg2), var(--bg)); color: var(--text); font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; min-height: 100vh; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 28px 16px 60px; }
+  .brand { display:flex; align-items:center; gap:12px; font-weight:800; letter-spacing:.14em; font-size:12px; color:var(--gold); text-transform:uppercase; }
+  .brand img { height: 34px; }
+  h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 32px; line-height: 1.2; margin: 26px 0 8px; }
+  p.lead { color: var(--mute); font-size: 16px; line-height: 1.55; margin: 0 0 22px; }
+  .mod { display:flex; gap:14px; align-items:center; background: var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin:0 0 12px; }
+  .mod .n { flex:0 0 38px; height:38px; border-radius:50%; background: rgba(232,200,120,.14); color: var(--gold); display:flex; align-items:center; justify-content:center; font-weight:800; }
+  .mod .t { flex:1; min-width:0; }
+  .mod .t b { display:block; font-size:16px; }
+  .mod .t span { color: var(--mute); font-size:13px; }
+  button.play { background: linear-gradient(135deg, #f1d58f, #d9ab4a); color:#2a1d00; border:0; border-radius:999px; padding:11px 20px; font-weight:800; font-size:14px; cursor:pointer; white-space:nowrap; }
+  button.play:active { transform: scale(.97); }
+  .note { color: var(--mute); font-size: 13px; line-height: 1.55; margin-top: 18px; }
+  .cta { margin-top: 26px; padding: 18px; border:1px solid var(--line); border-radius:16px; background: rgba(255,255,255,.03); font-size: 15px; line-height: 1.55; }
+  .cta b { color: var(--gold); }
+  .err { margin-top: 30px; padding: 20px; border:1px solid #7a3a3a; background: rgba(160,50,50,.12); border-radius:16px; font-size: 16px; line-height: 1.5; }
+  .load { color: var(--mute); margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="/assets/igi-school-of-gemology-white-logo.png" alt="" onerror="this.style.display='none'"><span>IGI School of Gemology</span></div>
+  <div id="root"><div class="load">Opening your demo…</div></div>
+</div>
+<script defer src="/assets/hls.min.js?v=1.5.17"></script>
+<script defer src="/assets/films.js?v=7"></script>
+<script>
+(function () {
+  var root = document.getElementById('root');
+  var token = (new URLSearchParams(location.search).get('t') || '').toLowerCase();
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fail(msg) { root.innerHTML = '<div class="err">' + esc(msg) + '</div>'; }
+  function mins(s) { s = Math.round((s || 0) / 60); return s ? s + ' min' : ''; }
+  if (!/^[a-z0-9]{16}$/.test(token)) { fail('This demo link is not valid. Please ask your counsellor to send it again.'); return; }
+  fetch('/api/push/sl-demo', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || d.status !== 'ok') { fail((d && d.reason) || 'This demo link is not valid.'); return; }
+      var first = String(d.name || '').split(' ')[0];
+      var until = ''; try { until = new Date(d.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }); } catch (e) {}
+      var mods = d.modules || [];
+      var html = '<h1>Welcome' + (first ? ', ' + esc(first) : '') + '.</h1>' +
+        '<p class="lead">A short taste of the Smart Learning Diamond Graduate programme: narrated lessons with 3D animation, quizzes and weekly tests, all at your own pace.</p>';
+      mods.forEach(function (m, i) {
+        html += '<div class="mod"><div class="n">' + (i + 1) + '</div><div class="t"><b>' + esc(m.title) + '</b><span>' + esc(mins(m.duration_s)) + '</span></div>' +
+          '<button class="play" data-id="' + esc(m.id) + '" data-t="' + esc(m.title) + '">▶ Watch</button></div>';
+      });
+      if (!mods.length) html += '<div class="note">The demo lessons are being prepared. Please check back soon.</div>';
+      html += '<div class="cta">Like what you see? <b>' + esc(d.by || 'Your counsellor') + '</b> at IGI School of Gemology can help you enrol and answer any questions.</div>' +
+        '<div class="note">' + (until ? 'This private link works until ' + esc(until) + '. ' : '') + 'The videos are for your viewing only and cannot be downloaded.</div>';
+      root.innerHTML = html;
+      root.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('button.play'); if (!b) return;
+        if (!window.IGIFilms || !window.Hls) { alert('The player is still loading. Please try again in a moment.'); return; }
+        IGIFilms.playDemo(token, b.getAttribute('data-id'), b.getAttribute('data-t'));
+      });
+    })
+    .catch(function () { fail('We could not open the demo. Please check your internet connection and try again.'); });
+})();
+</script>
+</body>
+</html>

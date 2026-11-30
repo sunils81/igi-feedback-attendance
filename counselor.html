@@ -4,10 +4,10 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IGI — Counsellor Portal</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="/assets/shared.js?v=178"></script>
+<script src="/assets/shared.js?v=179"></script>
 <script src="/assets/push-subscribe.js?v=2"></script>
 <script src="/assets/work.js?v=6"></script>
-<script defer src="/assets/films.js?v=6"></script>
+<script defer src="/assets/films.js?v=7"></script>
 <script defer src="/assets/sl-staff.js?v=3"></script>
 <script defer src="/assets/rough-eval.js?v=1"></script>
 <!-- Corporate/RTT client report. Shared with admin.html so the document a client
@@ -1845,6 +1845,7 @@
     <button class="tab" id="tab-notebook" onclick="switchTab('t-notebook')">📓 My Notebook</button>
     <button class="tab" id="tab-glossary" onclick="switchTab('t-glossary')">📖 Glossary</button>
     <button class="tab" id="tab-smartlearning" onclick="switchTab('t-smartlearning')">🎓 Smart Learning</button>
+    <button class="tab" id="tab-demo" onclick="switchTab('t-demo')">🎬 Demo links</button>
     <button class="tab" id="tab-mybatches" onclick="switchTab('t-mybatches')">🗂 My Batches</button>
     <button class="tab" id="tab-reports" onclick="switchTab('t-reports')">📊 Reports</button>
     <button class="tab" id="tab-corp-reports" onclick="switchTab('t-corp-reports')">🏢 Batch Reports</button>
@@ -3794,6 +3795,21 @@
       <p style="font-size:13px;color:#6B7280;margin-top:4px">Your own Smart Learning course: watch each module, pass its quiz, then the weekly tests. The HOD assigns the programme to you.</p>
     </div>
     <div id="sl-wrap" style="margin-top:12px"></div>
+  </div>
+
+  <!-- Smart Learning demo links for prospects (demo.html, 2026-11-30, per Sunil) -->
+  <div id="t-demo" class="tab-content">
+    <div class="card">
+      <h2>🎬 Smart Learning demo for a prospect</h2>
+      <p style="font-size:13px;color:#6B7280;margin-top:4px">Make a private link, send it to the prospect on WhatsApp, and see here whether they opened it and how long they watched. The link works for 7 days and needs no login.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
+        <input id="demo-name" placeholder="Prospect's name" style="min-width:200px">
+        <input id="demo-phone" placeholder="Mobile (for WhatsApp)" inputmode="tel" style="min-width:170px">
+        <button type="button" class="btn btn-primary" id="demo-make" onclick="slDemoCreate(this)">Create demo link</button>
+      </div>
+      <div id="demo-new" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h3 style="margin:0 0 8px">Your demo links</h3><div id="demo-list"><div class="sub">Loading…</div></div></div>
   </div>
 
   <div id="t-glossary" class="tab-content">
@@ -6356,6 +6372,7 @@ function switchTab(id) {
 
   renderContextSummary(id);
   if (id === 't-smartlearning' && window.IGISLStaff) IGISLStaff.open(counselorName);
+  if (id === 't-demo' && window.slDemoOpen) slDemoOpen();
   if (id === 't-glossary') {
     var glossRoot = document.getElementById('cmp-glossary-mount');
     if (glossRoot && !glossRoot.dataset.mounted && typeof GlossaryModule !== 'undefined') {
@@ -6519,6 +6536,7 @@ function renderCounselorMoreSheet() {
     ['Alumni', '🎓', 't-alumni', null, null],
     ['My Notebook', '📓', 't-notebook', null, null],
     ['Smart Learning', '🎓', 't-smartlearning', null, null],
+    ['Demo links', '🎬', 't-demo', null, null],
     ['Glossary', '📖', 't-glossary', null, null],
     ['Holidays', '🗓️', 't-holidays', null, null]
   ];
@@ -17276,6 +17294,10 @@ function loadMyBatches() {
         ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="sl-slot" data-bc="${escC(String(b.batchCode).toUpperCase())}" data-scount="${sCount}" data-centre="${escC(b.centre||'')}"><span style="font-size:11px;color:var(--muted)">…</span></span></div>`
         : '';
 
+      var slrSlotHtml = String(b.course || '').trim().toLowerCase() === 'diamond graduate'
+        ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="slr-slot" data-bc="${escC(String(b.batchCode).toUpperCase())}" data-scount="${sCount}"><span style="font-size:11px;color:var(--muted)">…</span></span></div>`
+        : '';
+
       var changeInstructorControl = isCompleted
         ? (b.instructor ? `<span style="${lockedPillStyle}" title="Locked — batch completed">🔒 Change Instructor</span>` : '')
         : (b.instructor?`<button onclick="document.getElementById('change-instr-panel-${escC(b.batchCode)}').style.display=document.getElementById('change-instr-panel-${escC(b.batchCode)}').style.display==='none'?'block':'none'" style="font-size:11px;background:none;border:1px solid var(--border);border-radius:6px;padding:3px 10px;cursor:pointer;color:var(--navy)">✏️ Change Instructor</button>`:'');
@@ -17344,6 +17366,7 @@ function loadMyBatches() {
           ${deleteButtonsHtml}
         </div>
         ${slSlotHtml}
+        ${slrSlotHtml}
         ${lockedNote}
           </div>
         </div>
@@ -17474,6 +17497,45 @@ function mbToggleSection(bodyId, headerEl) {
 }
 
 
+
+/* ── Smart Learning revision for regular Diamond Graduate batches (2026-11-30, per Sunil) ──
+   HOD or counsellor switches it On/Off per batch. Week N opens on batch week N; quizzes optional. */
+var _slrStates = {};
+function loadSlRevisionStates() {
+  if (!document.querySelector('.slr-slot')) return;
+  gasGet({ action: 'getSmartLearningRevision' }, function(e, d) {
+    if (d && d.status === 'ok') _slrStates = d.states || {};
+    document.querySelectorAll('.slr-slot').forEach(renderSlRevisionSlot);
+  });
+}
+function renderSlRevisionSlot(slot) {
+  var bc = String(slot.getAttribute('data-bc') || '').toUpperCase();
+  var sCount = Number(slot.getAttribute('data-scount')) || 0;
+  var st = _slrStates[bc];
+  var btn = function(label, on, bg) {
+    return '<button class="btn" style="padding:4px 10px;font-size:11px;width:auto;background:' + bg + ';color:#fff;border:none" onclick="setSlRevision(\'' + escC(bc) + '\',' + on + ')">' + label + '</button>';
+  };
+  var html;
+  if (st && st.enabled) {
+    html = '<span style="font-size:11px;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0;border-radius:6px;padding:3px 10px" title="Week N opens on batch week N">📚 Smart Learning revision: ON · ' + st.weeks + ' weeks · ' + st.count + ' student' + (st.count === 1 ? '' : 's') + '</span> ' +
+      btn('Turn off', false, '#6B7280') + (sCount > st.count ? ' ' + btn('Add ' + (sCount - st.count) + ' new student' + (sCount - st.count === 1 ? '' : 's'), true, '#1D4ED8') : '');
+  } else {
+    html = (st ? '<span style="font-size:11px;color:var(--muted)">📚 Revision is off</span> ' : '') + (sCount ? btn('📚 Turn on Smart Learning revision', true, '#1D4ED8') : '<span style="font-size:11px;color:var(--muted)">Add students to turn on Smart Learning revision</span>');
+  }
+  slot.innerHTML = html;
+}
+function setSlRevision(bc, on) {
+  var slot = document.querySelector('.slr-slot[data-bc="' + bc + '"]');
+  if (on && !window.confirm('Turn ON Smart Learning revision for ' + bc + '?\n\nEvery student in the batch gets the revision videos. Week 1 opens on the batch start date and each following week opens 7 days later.')) return;
+  if (!on && !window.confirm('Turn OFF Smart Learning revision for ' + bc + '? Students lose access until you turn it on again.')) return;
+  if (slot) slot.innerHTML = '<span style="font-size:11px;color:var(--muted)">Saving…</span>';
+  gasGet({ action: 'setSmartLearningRevision', batchCode: bc, enabled: on ? 'true' : 'false', by: counselorName }, function(e, d) {
+    if (e || !d || d.status !== 'ok') showToast((d && d.reason) || 'Could not save. Please try again.', 'error');
+    else showToast(on ? 'Revision is on for ' + bc + (d.added ? ': ' + d.added + ' student(s) added.' : '.') : 'Revision is off for ' + bc + '.');
+    loadSlRevisionStates();
+  });
+}
+
 /* ── Smart Learning access through HOD approval (2026-11-27) ────────────────────────
    On a Smart Learning DG/CSG batch card: "Send for Smart Learning approval" files a
    request (type SmartLearning) for every student in the batch who has no access yet. The
@@ -17483,6 +17545,7 @@ var SL_COURSES = ['smart learning dg', 'diamond graduate integrated', 'smart lea
 function isSmartLearningCourse(c) { return SL_COURSES.indexOf(String(c || '').trim().toLowerCase()) !== -1; }
 var _slStates = { requests: {}, granted: {} };
 function loadSmartLearningStates() {
+  loadSlRevisionStates();
   if (!document.querySelector('.sl-slot')) return;
   gasGet({ action: 'getSmartLearningStates' }, function(e, d) {
     if (d && d.status === 'ok') _slStates = d;
@@ -26906,6 +26969,62 @@ window.showToast = function(message, type) {
     }).observe(document.body, { childList: true, subtree: true });
   }
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
+</script>
+<script>
+/* Smart Learning demo links (2026-11-30): rpc sl_demo_create / sl_demo_list, page demo.html */
+(function () {
+  var SB = 'https://atbexvtrcopaagcdbpqi.supabase.co', AK = 'sb_publishable_TpzxX5a3M7lnFeND8xLfhQ_YJOxOkhb';
+  function rpc(fn, args) {
+    return fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', cache: 'no-store', headers: { apikey: AK, Authorization: 'Bearer ' + AK, 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function link(t) { return location.origin + '/demo.html?t=' + t; }
+  function fmt(t) { try { return new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); } catch (x) { return ''; } }
+  function day(t) { try { return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }); } catch (x) { return ''; } }
+  function waUrl(phone, name, t, exp) {
+    var d = String(phone || '').replace(/\D/g, ''); if (d.length === 10) d = '91' + d;
+    var msg = 'Hello ' + String(name).split(' ')[0] + ', here is a short demo of the IGI School of Gemology Smart Learning programme: ' + link(t) + ' (private link, valid till ' + day(exp) + ').';
+    return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
+  }
+  function who() { return (typeof counselorName !== 'undefined' && counselorName) || ''; }
+  window.slDemoCopy = function (t, btn) {
+    var u = link(t), done = function () { if (btn) { var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = o; }, 1500); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(done, function () { window.prompt('Copy this link', u); });
+    else window.prompt('Copy this link', u);
+  };
+  function actions(t, name, phone, exp) {
+    return '<button type="button" class="btn btn-secondary" onclick="slDemoCopy(\'' + t + '\',this)">Copy link</button> ' +
+      (String(phone || '').replace(/\D/g, '').length >= 10 ? '<a class="btn btn-primary" target="_blank" rel="noopener" href="' + e(waUrl(phone, name, t, exp)) + '" style="text-decoration:none">Send on WhatsApp</a>' : '');
+  }
+  window.slDemoOpen = function () {
+    var box = document.getElementById('demo-list'); if (!box) return;
+    rpc('sl_demo_list', { p_by: who() }).then(function (rows) {
+      if (!rows || !rows.length) { box.innerHTML = '<div class="sub">No demo links yet.</div>'; return; }
+      var now = Date.now();
+      box.innerHTML = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;font-size:12px;color:#64748b"><th style="padding:6px 8px">Prospect</th><th style="padding:6px 8px">Status</th><th style="padding:6px 8px">Watched</th><th style="padding:6px 8px">Link</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          var expired = new Date(r.expires_at).getTime() < now;
+          var st = expired ? '<span style="color:#b45309">Expired ' + day(r.expires_at) + '</span>' : (r.opens ? '<span style="color:#047857">Opened ' + r.opens + '×, last ' + fmt(r.last_opened_at) + '</span>' : '<span style="color:#64748b">Not opened yet · till ' + day(r.expires_at) + '</span>');
+          return '<tr><td style="padding:8px;border-top:1px solid #eef2f7"><b>' + e(r.prospect_name) + '</b><div style="font-size:12px;color:#64748b">' + e(r.phone || '') + '</div></td><td style="padding:8px;border-top:1px solid #eef2f7;font-size:13px">' + st + '</td>' +
+            '<td style="padding:8px;border-top:1px solid #eef2f7;font-size:13px">' + (r.plays ? r.plays + ' play' + (r.plays === 1 ? '' : 's') + ', ' + (r.minutes || 0) + ' min' : '–') + '</td>' +
+            '<td style="padding:8px;border-top:1px solid #eef2f7;white-space:nowrap">' + (expired ? '' : actions(r.token, r.prospect_name, r.phone, r.expires_at)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }).catch(function () { box.innerHTML = '<div class="sub">Could not load your links. Have the demo SQL (migration_sl_demo.sql) been run?</div>'; });
+  };
+  window.slDemoCreate = function (btn) {
+    var n = document.getElementById('demo-name').value.trim(), ph = document.getElementById('demo-phone').value.trim();
+    if (n.length < 2) { showToast("Enter the prospect's name", 'error'); return; }
+    btn.disabled = true;
+    rpc('sl_demo_create', { p_by: who(), p_name: n, p_phone: ph, p_days: 7 }).then(function (r) {
+      btn.disabled = false;
+      if (!r || r.status !== 'ok') { showToast((r && r.reason) || 'Could not create the link', 'error'); return; }
+      document.getElementById('demo-name').value = ''; document.getElementById('demo-phone').value = '';
+      document.getElementById('demo-new').innerHTML = '<div style="padding:12px;border:1px solid #A7F3D0;background:#ECFDF5;border-radius:10px"><div style="font-size:13px;margin-bottom:8px">Link ready for <b>' + e(n) + '</b>, valid till ' + day(r.expires_at) + ':</div><div style="font-size:12px;word-break:break-all;margin-bottom:8px">' + e(link(r.token)) + '</div>' + actions(r.token, n, ph, r.expires_at) + '</div>';
+      slDemoOpen();
+    }).catch(function () { btn.disabled = false; showToast('Could not create the link. Has the demo SQL been run?', 'error'); });
+  };
 })();
 </script>
 </body>

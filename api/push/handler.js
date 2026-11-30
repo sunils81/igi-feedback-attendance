@@ -587,6 +587,49 @@ async function handleSlFilmPlay(req, res) {
   }
 }
 
+// ── /api/push/sl-demo — Smart Learning demo for prospects (demo.html, no login) ───────
+// The link token is the only credential. Without `module` it opens the page (counts an open and
+// returns the name and the demo modules); with `module` it is a play: the gate is sl_demo_authorize
+// (valid, unexpired token and a module on the demo list), then the same 3-hour R2 signing.
+//   body: { token, module? }
+async function handleSlDemo(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ status: 'error', reason: 'Method not allowed' });
+  if (!SUPA_URL || !SUPA_KEY) return res.status(500).json({ status: 'error', reason: 'Server not configured' });
+  const { token, module } = req.body || {};
+  if (!/^[a-z0-9]{16}$/.test(String(token || '')) || (module != null && !/^[a-z0-9-]{3,60}$/.test(String(module)))) {
+    return res.status(400).json({ status: 'error', reason: 'Invalid request' });
+  }
+  let gate;
+  try {
+    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/sl_demo_authorize`, {
+      method: 'POST',
+      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: String(token), p_module: module == null ? null : String(module) }),
+    });
+    if (!r.ok) throw new Error(`gate ${r.status} ${await r.text()}`);
+    gate = await r.json();
+  } catch (e) {
+    console.error('sl-demo gate failed', e);
+    return res.status(500).json({ status: 'error', reason: 'Could not check the demo link' });
+  }
+  if (!gate || gate.status !== 'ok') return res.status(200).json({ status: 'error', reason: (gate && gate.reason) || 'Not allowed' });
+  if (module == null) return res.status(200).json(gate);
+  if (!gate.film) return res.status(200).json({ status: 'error', reason: 'Video not found' });
+  const f = gate.film;
+  try {
+    const out = (Array.isArray(f.variants) ? f.variants : []).map((v) => ({
+      v: v.v, bw: v.bw, res: v.res, codecs: v.codecs,
+      segs: (v.segs || []).map((sg) => r2Presign(`films/${f.id}/${v.v}/${sg}`, 10800)),
+      playlist: v.playlist,
+    }));
+    return res.status(200).json({ status: 'ok', me: gate.me, film: { id: f.id, title: f.title }, key: f.key, variants: out });
+  } catch (e) {
+    console.error('sl-demo sign failed', e);
+    return res.status(500).json({ status: 'error', reason: 'Could not prepare the video' });
+  }
+}
+
 // ── /api/push/lesson-notify — a lesson-unlock request was raised or decided ───────────
 // Same pattern as discount-notify: no secret, the server re-reads the request by id and
 // composes the message, and only for an event in the last 15 minutes, so a caller can at
@@ -670,5 +713,6 @@ export default async function handler(req, res) {
   if (action === 'lesson-notify') return handleLessonNotify(req, res);
   if (action === 'film-play') return handleFilmPlay(req, res);
   if (action === 'sl-film-play') return handleSlFilmPlay(req, res);
+  if (action === 'sl-demo') return handleSlDemo(req, res);
   return res.status(400).json({ status: 'error', reason: 'Unknown or missing action' });
 }

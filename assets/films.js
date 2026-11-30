@@ -41,6 +41,11 @@
   }
   var SLCTX = null; // set by playSl(): a Smart Learning student watching a module (no staff session)
   function gate(filmId, purpose) {
+    if (SLCTX && SLCTX.demo) return fetch('/api/push/sl-demo', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: SLCTX.demo, module: filmId })
+    }).then(function (r) { if (!r.ok && r.status >= 500) throw new Error('server ' + r.status); return r.json(); });
     if (SLCTX) return fetch('/api/push/sl-film-play', {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
@@ -242,6 +247,8 @@
     hls.attachMedia(v);
   }
 
+  // a prospect watching a demo module from demo.html (the link token is the credential)
+  function playDemo(token, filmId, title) { SLCTX = { student: '', programme: 'DEMO', demo: String(token) }; play(filmId, title); }
   function playSl(filmId, title, student, programme) { SLCTX = { student: String(student || ''), programme: String(programme || '') }; play(filmId, title); }
   // Smart Learning watch tracking: plays, seconds watched and furthest point go to sl_watch_ping.
   function track(el, module) {
@@ -249,7 +256,7 @@
     function send(secs, isNew) {
       var args = { p_student: ctx.student, p_programme: ctx.programme, p_module: module, p_pos: Math.round((v.currentTime || 0) * 10) / 10,
         p_dur: isFinite(v.duration) ? Math.round(v.duration * 10) / 10 : 0, p_secs: Math.round(secs * 10) / 10, p_new: !!isNew };
-      try { rpc('sl_watch_ping', args).catch(function () {}); } catch (e) {}
+      try { if (ctx.demo) { if (secs > 0) rpc('sl_demo_ping', { p_token: ctx.demo, p_secs: Math.round(secs * 10) / 10 }).catch(function () {}); } else rpc('sl_watch_ping', args).catch(function () {}); } catch (e) {}
     }
     function flush(force) { if (acc >= 1 || (force && acc > 0)) { var a = acc; acc = 0; send(a, false); } }
     v.addEventListener('playing', function () { lastT = v.currentTime; if (!started) { started = true; send(0, true); } });
@@ -405,5 +412,5 @@
     }).catch(function () { box.innerHTML = '<div class="igf-note">Could not load. Check the connection.</div>'; });
   }
 
-  window.IGIFilms = { mount: mount, mountUsage: mountUsage, play: function (id, t) { SLCTX = null; play(id, t); }, playSl: playSl, close: close, prepare: prepare, purgeExpired: purgeExpired };
+  window.IGIFilms = { mount: mount, mountUsage: mountUsage, play: function (id, t) { SLCTX = null; play(id, t); }, playSl: playSl, playDemo: playDemo, close: close, prepare: prepare, purgeExpired: purgeExpired };
 })();

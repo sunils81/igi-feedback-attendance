@@ -8,9 +8,9 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IGI — Student Portal</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="/assets/shared.js?v=178"></script>
+<script src="/assets/shared.js?v=179"></script>
 <script defer src="/assets/hls.min.js?v=1.5.17"></script>
-<script defer src="/assets/films.js?v=6"></script>
+<script defer src="/assets/films.js?v=7"></script>
 <script defer src="/assets/rough-eval.js?v=1"></script>
 <script src="/assets/push-subscribe.js"></script>
 <style id="dyn-css"></style>
@@ -2451,9 +2451,9 @@ function renderSmartLearning(list) {
     var pct = p.modulesTotal ? Math.round(100 * p.modulesDone / p.modulesTotal) : 0;
     var when = p.state === 'upcoming'
       ? 'Opens on <b>' + slFmt(p.startsOn) + '</b>'
-      : 'Access until <b>' + slFmt(p.endsOn) + '</b> · ' + p.daysLeft + ' day' + (p.daysLeft === 1 ? '' : 's') + ' left';
+      : (p.revision ? 'Revision access until <b>' + slFmt(p.endsOn) + '</b>' : 'Access until <b>' + slFmt(p.endsOn) + '</b> · ' + p.daysLeft + ' day' + (p.daysLeft === 1 ? '' : 's') + ' left');
     var warn = '';
-    if (p.state === 'active' && p.daysLeft <= 30) {
+    if (p.state === 'active' && p.daysLeft <= 30 && !p.revision) {
       var red = p.daysLeft <= 7;
       warn = '<div style="margin-top:10px;padding:9px 12px;border-radius:8px;font-size:12.5px;background:' + (red ? '#FEF2F2' : '#FFFBEB') + ';color:' + (red ? '#991B1B' : '#92400E') + ';border:1px solid ' + (red ? '#FCA5A5' : '#FDE68A') + '">' +
         (red ? '⚠ ' : '⏳ ') + 'Your access ends in ' + p.daysLeft + ' day' + (p.daysLeft === 1 ? '' : 's') + '. Finish your modules and tests; after that only your diploma stays in the portal. Need more time? Ask your counsellor.</div>';
@@ -2466,6 +2466,7 @@ function renderSmartLearning(list) {
       '<div style="font-size:11.5px;color:rgba(255,255,255,.75);margin-top:6px">' + p.modulesDone + ' of ' + p.modulesTotal + ' modules complete</div>' +
       warn + '</div>';
     var rules = '<div style="font-size:12px;color:#6B7280;margin:10px 2px 14px;line-height:1.5">Each module: watch the film (if there is one) and the lesson, then take a 5-question quiz. Get ' + p.passMicro + ' right to open the next module. Each week ends with a test (' + p.passTestPct + '% to pass), and the course ends with a final exam (' + p.passTestPct + '%) and your practical at the centre.</div>';
+    if (p.revision) rules = '<div style="font-size:12px;color:#6B7280;margin:10px 2px 14px;line-height:1.5">Revision for your classroom course: each week opens as your batch reaches it. Watch any module again whenever you like, and take the 5-question quiz to check yourself. Quizzes are optional here and nothing stops you moving on.</div>';
     var allPassed = true;
     var weeks = (p.weeks || []).map(function(w) {
       var rows = w.modules.map(function(m) {
@@ -2474,9 +2475,11 @@ function renderSmartLearning(list) {
         if (m.state === 'done') return slStateRow('✅', m.title, sub, 'Passed' + (m.quizBest != null ? ' · ' + m.quizBest + '/5' : '') + (m.videoUrl ? ' · Watch again' : ''), 'done', m.videoUrl ? mAct : '');
         if (m.state === 'open') return slStateRow('▶️', m.title, sub, 'Start', 'open', mAct);
         if (m.state === 'soon') return slStateRow('🎬', m.title, sub, 'Video coming soon', 'soon');
-        return slStateRow('🔒', m.title, sub, 'Locked', 'locked');
+        return slStateRow('🔒', m.title, sub, p.revision && w.opensOn ? 'Opens ' + slFmt(w.opensOn) : 'Locked', 'locked');
       }).join('');
       var t = w.test;
+      if (t.state === 'hidden') return '<div class="card" style="padding:0;overflow:hidden;margin-bottom:12px">' +
+        '<div style="padding:12px 12px 10px;font-size:12px;font-weight:800;color:#B87A10;letter-spacing:0.06em;text-transform:uppercase">Week ' + w.n + ' · ' + escapeHtmlSL(w.title) + (w.weekOpen ? '' : ' · opens ' + slFmt(w.opensOn)) + '</div>' + rows + '</div>';
       if (t.state !== 'done') allPassed = false;
       rows += t.state === 'done' ? slStateRow('🏅', 'Week ' + w.n + ' test', '', 'Passed' + (t.best != null ? ' · ' + t.best + '%' : ''), 'done')
             : t.state === 'open' ? slStateRow('📝', 'Week ' + w.n + ' test', '20 questions · ' + p.passTestPct + '% to pass · 3 attempts, 24 hours apart', 'Take the test', 'open', "slStartQuiz('" + p.programme + "','week-" + w.n + "')")
@@ -2485,7 +2488,7 @@ function renderSmartLearning(list) {
         '<div style="padding:12px 12px 10px;font-size:12px;font-weight:800;color:#B87A10;letter-spacing:0.06em;text-transform:uppercase">Week ' + w.n + ' · ' + escapeHtmlSL(w.title) + '</div>' + rows + '</div>';
     }).join('');
     if (!(p.weeks || []).length) weeks = '<div class="card" style="font-size:13px;color:#6B7280">Your course outline is being prepared. Your counsellor will let you know when the first module opens.</div>';
-    var fin = (p.weeks || []).length ? '<div class="card" style="padding:0;overflow:hidden">' +
+    var fin = (p.weeks || []).length && !p.revision ? '<div class="card" style="padding:0;overflow:hidden">' +
       slStateRow(allPassed ? '🎓' : '🔒', 'Final exam', p.passTestPct + '% to pass · then your practical at the centre', allPassed ? 'Ask your counsellor for the date' : 'Opens after all weekly tests', allPassed ? 'open' : 'locked') + '</div>' : '';
     return head + rules + weeks + fin + slPracticeCard(p);
   }).join('<div style="height:20px"></div>');

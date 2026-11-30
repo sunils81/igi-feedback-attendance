@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IGI — HOD & Manager Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="assets/shared.js?v=178"></script>
+<script src="assets/shared.js?v=179"></script>
 <script src="assets/work.js?v=6"></script>
 <script src="assets/lessons.js?v=17"></script>
 <script defer src="assets/hls.min.js?v=1.5.17"></script>
-<script defer src="assets/films.js?v=6"></script>
+<script defer src="assets/films.js?v=7"></script>
 <!-- Corporate/RTT client report. Shared with counselor.html so the document a client
      receives is byte-identical whichever portal issued it. -->
 <script src="assets/corp-report.js?v=3"></script>
@@ -4319,6 +4319,12 @@
         <h2>Who has done what</h2>
         <p class="sub">Every learner with Smart Learning access: modules watched (a film counts as watched at 90% of its length) and minutes watched, quizzes passed, each module's best quiz score and attempts, the weekly tests and the final exam. Watch tracking starts from the day this went live. Click a row for the detail.</p>
         <div id="sl-learners-mount" style="margin-top:14px"><div class="sub">Loading…</div></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="section-tag">Classroom batches</div>
+        <h2>Revision access for Diamond Graduate batches</h2>
+        <p class="sub">Switch on Smart Learning revision for a regular batch so students can revise after the in-person lectures. Week 1 opens on the batch start date and each next week opens 7 days later (6 weeks for batches up to March 2027, 7 weeks from April 2027). Quizzes are optional; there are no weekly tests, final exam or certificate. Counsellors can switch it on and off too.</p>
+        <div id="sl-rev-mount" style="margin-top:14px"><div class="sub">Loading…</div></div>
       </div>
       <div class="card" style="margin-top:16px">
         <div class="section-tag">Internal team</div>
@@ -15985,6 +15991,7 @@ function slAdminRender() {
     return '<span style="border:1px solid #e2e8f0;border-radius:20px;padding:5px 12px;font-size:13px"><b>' + escHtml(b.batch) + '</b> · ' + b.learners + ' learners · until ' + slFmt(b.endsOn) + '</span>'; }).join('') + '</div>' : '<div class="sub">No batch has been given access yet.</div>');
   m.innerHTML = html;
   slAssignRender();
+  slRevLoad();
 }
 
 /* Smart Learning · learner progress (admin) */
@@ -16018,7 +16025,7 @@ function slLearnersRender() {
     var st = { active: '', upcoming: 'Opens ' + slFmt(l.startsOn), ended: '<span style="color:#b45309">Ended</span>', revoked: '<span style="color:#b91c1c">Removed</span>' }[l.state];
     html += '<tr onclick="_slL.open[\'' + escHtml(k) + '\']=!_slL.open[\'' + escHtml(k) + '\'];slLearnersRender()" style="cursor:pointer' + (open ? ';background:#f8fafc' : '') + '">' +
       '<td style="' + td + '"><b>' + escHtml(l.name) + '</b><div style="font-size:11px;color:#64748b">' + (l.staff ? 'Team member' : escHtml(l.id)) + ' · ' + escHtml(l.programme) + '</div></td>' +
-      '<td style="' + td + '">' + escHtml(l.batch.replace(/^INTERNAL-/, 'Internal')) + '</td>' +
+      '<td style="' + td + '">' + escHtml(l.batch.replace(/^INTERNAL-/, 'Internal')) + (l.revision ? ' <span style="font-size:10.5px;background:#EEF2FF;color:#3730A3;border-radius:6px;padding:1px 6px">Revision</span>' : '') + '</td>' +
       '<td style="' + td + '"><div style="font-weight:700">' + l.modulesWatched + ' / ' + l.modulesTotal + '</div><div style="font-size:11px;color:#64748b">' + l.watchMins + ' min watched</div></td>' +
       '<td style="' + td + '"><div style="font-weight:700">' + l.modulesDone + ' / ' + l.modulesTotal + '</div><div style="height:5px;width:90px;background:#e5e7eb;border-radius:4px;margin-top:4px"><div style="height:5px;width:' + pct + '%;background:#15803d;border-radius:4px"></div></div></td>' +
       '<td style="' + td + '">' + l.weeksPassed + ' / ' + l.weeksTotal + '</td>' +
@@ -16036,6 +16043,37 @@ function slLearnersRender() {
   });
   m.innerHTML = html + '</tbody></table></div>'; _rf();
 }
+
+/* Smart Learning revision for classroom Diamond Graduate batches (2026-11-30, per Sunil) */
+function slRevLoad() {
+  var m = document.getElementById('sl-rev-mount'); if (!m) return;
+  gasGet({ action: 'getSmartLearningRevision', withBatches: 'true' }, function (e, d) {
+    if (e || !d || d.status !== 'ok') { m.innerHTML = '<div class="sub">Could not load the batches. Has supabase/migration_sl_revision.sql been run?</div>'; return; }
+    var bs = d.batches || [];
+    if (!bs.length) { m.innerHTML = '<div class="sub">No recent Diamond Graduate batches.</div>'; return; }
+    m.innerHTML = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;font-size:12px;color:#64748b"><th style="padding:6px 10px">Batch</th><th style="padding:6px 10px">Centre</th><th style="padding:6px 10px">Starts</th><th style="padding:6px 10px">Weeks</th><th style="padding:6px 10px">Revision</th><th style="padding:6px 10px"></th></tr></thead><tbody>' +
+      bs.map(function (b) {
+        var st = (d.states || {})[b.batchCode], on = !!(st && st.enabled);
+        return '<tr><td style="padding:8px 10px;border-top:1px solid #eef2f7"><b>' + escHtml(b.batchCode) + '</b></td><td style="padding:8px 10px;border-top:1px solid #eef2f7">' + escHtml(b.centre) + '</td>' +
+          '<td style="padding:8px 10px;border-top:1px solid #eef2f7">' + slFmt(b.startDate) + '</td><td style="padding:8px 10px;border-top:1px solid #eef2f7">' + b.weeks + '</td>' +
+          '<td style="padding:8px 10px;border-top:1px solid #eef2f7">' + (on ? '<span style="color:#047857;font-weight:700">On</span> · ' + st.count + ' student' + (st.count === 1 ? '' : 's') : '<span style="color:#64748b">Off</span>') + '</td>' +
+          '<td style="padding:8px 10px;border-top:1px solid #eef2f7;text-align:right;white-space:nowrap">' +
+          (on ? '<button type="button" class="btn btn-secondary" onclick="slRevSet(\'' + escHtml(b.batchCode) + '\',false,this)">Turn off</button> ' : '') +
+          '<button type="button" class="btn ' + (on ? 'btn-secondary' : 'btn-primary') + '" onclick="slRevSet(\'' + escHtml(b.batchCode) + '\',true,this)">' + (on ? 'Add new students' : 'Turn on') + '</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  });
+}
+function slRevSet(bc, on, btn) {
+  if (!window.confirm((on ? 'Turn ON' : 'Turn OFF') + ' Smart Learning revision for ' + bc + '?')) return;
+  btn.disabled = true;
+  gasGet({ action: 'setSmartLearningRevision', batchCode: bc, enabled: on ? 'true' : 'false', by: (adminUser && adminUser.name) || 'Admin' }, function (e, r) {
+    btn.disabled = false;
+    if (e || !r || r.status !== 'ok') { showToast((r && r.reason) || 'Could not save', 'error'); return; }
+    showToast(on ? 'Revision on for ' + bc + (r.added ? ': ' + r.added + ' student(s) added' : '') : 'Revision off for ' + bc);
+    slRevLoad();
+  });
+}
+
 function slAssignRender() {
   var d = _sl.data, m = document.getElementById('sl-assign-mount'); if (!m) return;
   var opts = d.people.map(function (u) { return '<option value="' + escHtml(u.name) + '">' + escHtml(u.name) + ' · ' + escHtml(u.role || '') + '</option>'; }).join('');

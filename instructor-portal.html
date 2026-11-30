@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IGI — Instructor Portal</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="/assets/shared.js?v=175"></script>
+<script src="/assets/shared.js?v=176"></script>
 <script src="/assets/push-subscribe.js?v=2"></script>
 <script src="/assets/work.js?v=6"></script>
 <script src="/assets/lessons.js?v=17"></script>
@@ -4035,6 +4035,9 @@ function renderTodaySessions(sessions) {
 
       var selectHtml = '<select class="topic-select" id="topic-select-' + escH(s.batchCode) + '" onchange="handleTopicSelectChange(\'' + escH(s.batchCode) + '\', false)" style="width:100%;padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);font-family:inherit;font-size:14px;background:#fff;margin-bottom:6px;">';
       selectHtml += '<option value="">-- Select Topic --</option>';
+      // one selected option only (repeated topic texts), first uncovered match wins
+      var _picked = false;
+      var _lastOfTopic = function(it){ var m = syllabus.filter(function(x){ return x.topic === it.topic; }); return m[m.length-1] === it; };
       syllabus.forEach(function(item) {
         // On a full-day batch each entry spans two days, so it only counts as covered
         // when both are, and it is labelled by the range: "Day 7-8: ...".
@@ -4045,7 +4048,8 @@ function renderTodaySessions(sessions) {
         }
         var dayLabel = (dTo > item.day) ? ('Day ' + item.day + '-' + dTo) : ('Day ' + item.day);
         var optLabel = dayLabel + ': ' + item.topic + (alreadyCovered ? ' (already covered)' : '');
-        var selected = (isPredefined && item.topic === matchedTopicValue) ? ' selected' : '';
+        var selected = (isPredefined && item.topic === matchedTopicValue && !_picked && (alreadyCovered === false || _lastOfTopic(item))) ? ' selected' : '';
+        if (selected) _picked = true;
         var disabledAttr = (alreadyCovered && !selected) ? ' disabled' : '';
         selectHtml += '<option value="' + escH(item.topic) + '"' + selected + disabledAttr + '>' + escH(optLabel) + '</option>';
       });
@@ -4093,10 +4097,21 @@ function renderTodaySessions(sessions) {
     var usedDaysLive = s.usedDays || [];
     var selectHtml = '<select class="topic-select" id="tov-select-' + escH(s.sessionCode) + '" onchange="handleTopicSelectChange(\'' + escH(s.sessionCode) + '\', true)" style="width:100%;padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);font-family:inherit;font-size:14px;background:#fff;margin-bottom:6px;">';
     selectHtml += '<option value="">-- Select Topic --</option>';
+    // Several days share the same topic text (e.g. "Theory Test, Lab Session" on days 5, 10,
+    // 15, 20, 25); marking every match selected made the browser show the LAST one (Day 25).
+    // Select one option: the session's own syllabus day if it has that topic, else the first
+    // uncovered day with that topic, else the first match. 2026-11-30.
+    var selDay = null;
+    if (isPredefined) {
+      var sameTopic = syllabus.filter(function(it){ return it.topic === matchedTopicValue; });
+      var own = sameTopic.filter(function(it){ return Number(it.day) === Number(s.syllabusDay || s.dayNo); })[0];
+      var open = sameTopic.filter(function(it){ return usedDaysLive.indexOf(it.day) === -1; })[0];
+      selDay = (own || open || sameTopic[0] || {}).day;
+    }
     syllabus.forEach(function(item) {
       var alreadyCovered = usedDaysLive.indexOf(item.day) !== -1;
       var optLabel = 'Day ' + item.day + ': ' + item.topic + (alreadyCovered ? ' (already covered)' : '');
-      var selected = (isPredefined && item.topic === matchedTopicValue) ? ' selected' : '';
+      var selected = (isPredefined && item.day === selDay) ? ' selected' : '';
       var disabledAttr = (alreadyCovered && !selected) ? ' disabled' : '';
       selectHtml += '<option value="' + escH(item.topic) + '"' + selected + disabledAttr + '>' + escH(optLabel) + '</option>';
     });

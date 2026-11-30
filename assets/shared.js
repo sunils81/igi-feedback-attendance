@@ -10808,16 +10808,21 @@ window.gasGet = (function () {
     var remaining = toCreate.length;
     toCreate.forEach(function (b) {
       var batchCode = b.batch_code;
-      GET('sessions', 'batch_code=eq.' + encodeURIComponent(batchCode) + '&select=sess_no&order=sess_no.desc&limit=1', function (e, rows) {
-        var alreadyNow = merged.some(function (s) { return s.batch_code === batchCode && s.session_date === todayYMDStr; });
-        if (alreadyNow) { if (--remaining === 0) cb(merged); return; }
-        var nextNo = rows && rows.length ? (Number(rows[0].sess_no || 0) + 1) : 1;
+      // Fresh read of this batch's sessions right before writing (another student or the 06:00
+      // cron may have created today's session since the page loaded). Any read error: create
+      // nothing. sess_no comes from the same read, so a failed read can never restart at S01
+      // and overwrite an old session.
+      GET('sessions', 'batch_code=eq.' + encodeURIComponent(batchCode) + '&select=sess_no,session_date&order=sess_no.desc', function (e, rows) {
+        var alreadyNow = merged.some(function (s) { return s.batch_code === batchCode && s.session_date === todayYMDStr; })
+          || (rows || []).some(function (r) { return r.session_date === todayYMDStr; });
+        if (e || !rows || alreadyNow) { if (--remaining === 0) cb(merged); return; }
+        var nextNo = rows.length ? (Number(rows[0].sess_no || 0) + 1) : 1;
         var sessCode = batchCode + '-S' + String(nextNo).padStart(2, '0');
         var newRow = {
           session_code: sessCode, batch_code: batchCode, session_date: todayYMDStr,
           sess_no: nextNo, instructor: b.instructor || '', session_type: 'Scheduled', topic: ''
         };
-        POST('sessions', 'on_conflict=session_code', newRow, function (e2) {
+        xhr('POST', 'sessions', 'on_conflict=session_code', newRow, 'resolution=ignore-duplicates,return=minimal', function (e2) {
           if (!e2) merged.push(newRow);
           if (--remaining === 0) cb(merged);
         });
@@ -10856,7 +10861,11 @@ window.gasGet = (function () {
         GET('batches', 'batch_code=in.(' + bCodes.join(',') + ')', function (e3, batches) {
           var todayYMDStr = todayYMD();
           GET('sessions', 'batch_code=in.(' + bCodes.join(',') + ')', function (e4, sessionsRaw) {
-           _ensureTodaysSessions(batches, sessionsRaw, function (sessions) {
+           /* 2026-11-30: a failed read used to look like "no sessions today", so every student
+              portal load created another blank session (KOL-COL/DG-NOV26 got 30+ in one morning,
+              and S01 was re-dated). If we could not read the sessions, create nothing. */
+           var ensure = e4 ? function (b, s, cb2) { cb2(s || []); } : _ensureTodaysSessions;
+           ensure(batches, sessionsRaw, function (sessions) {
             GET('attendance_feedback', 'student_id=eq.' + encodeURIComponent(enrollNo), function (e5, atts) {
               var batchCards = [];
               var allEnrolledBatches = [];

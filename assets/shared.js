@@ -8279,9 +8279,7 @@ window.gasGet = (function () {
         { id: 'dg-clarity-2a', title: 'Clarity II · A · Weighing and the scale' },
         { id: 'dg-clarity-2b', title: 'Clarity II · B · Plotting and tools' } ] },
       { n: 3, title: 'Colour and carat', modules: [
-        { id: 'dg-colour-grading', title: 'Colour Grading · A · Colour and the D to Z scale', film: 'Mystery of Diamond Color' },
-        { id: 'dg-fancy-colour', title: 'Colour Grading · B · Fancy colours' },
-        { id: 'dg-colour-masters', title: 'Colour Grading · C · Grading with masters' },
+        { id: 'dg-colour-grading', title: 'Colour Grading', film: 'Mystery of Diamond Color' },
         { id: 'dg-measurements', title: 'Measurements & Carat Weight' } ] },
       { n: 4, title: 'Cut', modules: [
         { id: 'dg-proportions', title: 'Estimating Proportions', film: 'Inside the Diamond' },

@@ -134,7 +134,7 @@ export default async function handler(req, res) {
         if (syllabus.length) {
           const pastSessions = await supaGet(
             'sessions',
-            `batch_code=eq.${encodeURIComponent(b.batch_code)}&session_date=lt.${today}&session_type=neq.Cancelled&select=topic,session_date,syllabus_day&order=session_date.asc`
+            `batch_code=eq.${encodeURIComponent(b.batch_code)}&session_date=lt.${today}${b.start_date ? '&session_date=gte.' + b.start_date : ''}&session_type=neq.Cancelled&select=topic,session_date,syllabus_day&order=session_date.asc`
           );
           const progress = computeNextSyllabusDay(syllabus, pastSessions);
           topic = progress.topic || '';

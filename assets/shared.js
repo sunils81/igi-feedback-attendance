@@ -12336,7 +12336,10 @@ window.gasGet = (function () {
           var activeToday = startD && endD && today >= startD && today <= endD;
           var syllabus = resolveSyllabusForBatch(b);
           var pastRows = allSess.filter(function (s) {
-            return s.batch_code === b.batch_code && s.session_date < today && s.session_type !== 'Cancelled';
+            return s.batch_code === b.batch_code && s.session_date < today && s.session_type !== 'Cancelled'
+              // Sessions dated before the batch's current start date belong to an earlier
+              // schedule (counsellor moved the start); they must not mark days as covered.
+              && (!startD || s.session_date >= startD);
           });
           var prog = computeSyllabusProgress(syllabus, pastRows, syllabusDaysPerSession(b));
           // Weekend-type batches meet on Sat/Sun; every other batch (Regular, or

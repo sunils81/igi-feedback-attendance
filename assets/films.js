@@ -45,12 +45,12 @@
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ student: SLCTX.student, module: filmId })
-    }).then(function (r) { return r.json(); });
+    }).then(function (r) { if (!r.ok && r.status >= 500) throw new Error('server ' + r.status); return r.json(); });
     return fetch('/api/push/film-play', {
       method: 'POST', cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'X-Portal-Session': token() || '' },
       body: JSON.stringify({ filmId: filmId, purpose: purpose || 'play' })
-    }).then(function (r) { return r.json(); });
+    }).then(function (r) { if (!r.ok && r.status >= 500) throw new Error('server ' + r.status); return r.json(); });
   }
 
   // ── prepared copies (meta in localStorage, pieces in Cache Storage) ──
@@ -271,7 +271,12 @@
       });
       var master = blobUrl(m); PL.urls.push(master);
       attach(el, master);
-    }).catch(function () { if (PL && PL.el === el) fail(el, 'No internet connection. Use “Prepare for class” beforehand to play films offline.'); });
+    }).catch(function (err) {
+      try { console.error('film play failed', err); } catch (x) {}
+      if (!(PL && PL.el === el)) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) fail(el, 'No internet connection. Use “Prepare for class” beforehand to play films offline.');
+      else fail(el, 'The film could not start (' + String((err && err.message) || err || 'error').slice(0, 120) + '). Please close and try again in a minute. If it keeps happening, tell the HOD.');
+    });
   }
 
   // ── prepare for class ──

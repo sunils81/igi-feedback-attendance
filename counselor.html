@@ -26886,5 +26886,27 @@ window.showToast = function(message, type) {
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
 })();
 </script>
+<script>
+/* Smart Learning DG/CSG label on the courses in every course dropdown (2026-11-30, per Sunil; the '(New)' prefix was tried and removed).
+   Display only: the option VALUE stays 'Diamond Graduate Integrated' / 'Coloured Stone Integrated',
+   which fees, Smart Learning access and diplomas all key on. */
+(function () {
+  var L = { 'Diamond Graduate Integrated': 'Smart Learning DG', 'Coloured Stone Integrated': 'Smart Learning CSG' };
+  function fix(root) {
+    var list = root.nodeType === 1 && root.tagName === 'OPTION' ? [root] : (root.querySelectorAll ? root.querySelectorAll('option') : []);
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i], v = o.value;
+      if (L[v] && o.textContent !== L[v]) { o.value = v; o.textContent = L[v]; }
+    }
+  }
+  function start() {
+    fix(document.body);
+    new MutationObserver(function (ms) {
+      ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) fix(n); }); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
+</script>
 </body>
 </html>

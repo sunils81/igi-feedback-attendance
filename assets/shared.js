@@ -437,6 +437,23 @@ window.gasGet = (function () {
     x.send(body ? JSON.stringify(body) : null);
   }
   function GET(table, qs, cb)           { xhr('GET',    table, qs,   null, 'return=representation', cb); }
+  /* GETALL — Supabase caps a response at 1000 rows, so a whole-table read silently loses
+     everything past the first 1000 (attendance_feedback is at ~4,800 rows, sessions ~2,100).
+     The dashboards read whole tables, so older batches were quietly showing 0% attendance.
+     Pages with limit/offset until a short page comes back; callers must pass a stable order.
+     2026-11-30. */
+  function GETALL(table, qs, cb) {
+    var out = [], PAGE = 1000;
+    (function next(offset) {
+      xhr('GET', table, (qs ? qs + '&' : '') + 'limit=' + PAGE + '&offset=' + offset, null, 'return=representation', function (e, rows) {
+        if (e) { cb(e, out.length ? out : null); return; }
+        rows = rows || [];
+        out = out.concat(rows);
+        if (rows.length < PAGE || offset > 200000) { cb(null, out); return; }
+        next(offset + PAGE);
+      });
+    })(0);
+  }
   function POST(table, qs, body, cb)    { xhr('POST',   table, qs,   body, 'return=representation,resolution=merge-duplicates', cb); }
   function PATCH(table, qs, body, cb)   { xhr('PATCH',  table, qs,   body, 'return=representation', cb); }
   function DEL(table, qs, cb)           { xhr('DELETE', table, qs,   null, 'return=minimal', cb); }
@@ -10049,20 +10066,20 @@ window.gasGet = (function () {
 
     GET('batches',                  'order=created_at.desc',                             function (e, r) { batches     = r || []; done(); });
     GET('students',                 'select=student_id,batch_code,name,status',          function (e, r) { students    = r || []; done(); });
-    GET('student_fees',             '',                                                  function (e, r) { fees = r || []; done(); });
+    GETALL('student_fees',          'order=id.asc',                                      function (e, r) { fees = r || []; done(); });
     GET('revenue_monthly_achieved', 'period=eq.' + period,                               function (e, r) { monthly     = r || []; done(); });
     GET('revenue_annual_targets',   'period=eq.' + period,                               function (e, r) { annual      = r || []; done(); });
     GET('revenue_centre_targets',   'period=eq.' + period,                               function (e, r) { ctargets    = r || []; done(); });
     GET('assessments',              'order=created_at.desc',                             function (e, r) { assessments = r || []; done(); });
-    GET('assessment_marks',         '',                                                  function (e, r) { marks       = r || []; done(); });
-    GET('sessions',                 'order=created_at.desc',                             function (e, r) { sessions    = r || []; done(); });
-    GET('attendance_feedback',      'order=marked_at.desc',                              function (e, r) { feedback    = r || []; done(); });
+    GETALL('assessment_marks',      'order=assessment_id.asc,student_id.asc',            function (e, r) { marks       = r || []; done(); });
+    GETALL('sessions',              'order=created_at.desc,session_code.asc',            function (e, r) { sessions    = r || []; done(); });
+    GETALL('attendance_feedback',   'order=marked_at.desc,id.asc',                       function (e, r) { feedback    = r || []; done(); });
   }
 
   async function h_getAcademicHeadDashboard(p, cb) {
     function getP(table, qs) {
       return new Promise(function(resolve) {
-        GET(table, qs, function(err, data) {
+        GETALL(table, qs, function(err, data) {
           if (err) resolve([]);
           else resolve(data);
         });
@@ -10070,12 +10087,12 @@ window.gasGet = (function () {
     }
 
     try {
-      var pFb = getP('attendance_feedback', 'order=marked_at.desc');
+      var pFb = getP('attendance_feedback', 'order=marked_at.desc,id.asc');
       var pBatches = getP('batches', 'order=created_at.desc');
       var pAssess = getP('assessments', 'order=created_at.desc');
-      var pMarks = getP('assessment_marks', '');
+      var pMarks = getP('assessment_marks', 'order=assessment_id.asc,student_id.asc');
       var pStudents = getP('students', 'select=student_id,batch_code,name,status');
-      var pSessions = getP('sessions', 'order=created_at.desc');
+      var pSessions = getP('sessions', 'order=created_at.desc,session_code.asc');
 
       var [feedback, batches, assessments, marks, students, sessions] = await Promise.all([
         pFb, pBatches, pAssess, pMarks, pStudents, pSessions

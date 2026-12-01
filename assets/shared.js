@@ -8268,6 +8268,7 @@ window.gasGet = (function () {
         { id: 'dg-rough-sorting', title: 'Rough Diamond Sorting' },
         { id: 'dg-planning-1', title: 'Rough Planning · Part 1' },
         { id: 'dg-planning-2', title: 'Rough Planning · Part 2' },
+        { id: 'dg-planning-3', title: 'Pricing the Rough' },
         { id: 'dg-origin-film', title: 'Origin of Rough · Film', film: 'From Earth’s Depths' },
         { id: 'dg-origin-1', title: 'Origin of Rough · Part 1' },
         { id: 'dg-origin-2', title: 'Origin of Rough · Part 2' },
@@ -8279,7 +8280,9 @@ window.gasGet = (function () {
         { id: 'dg-clarity-2a', title: 'Clarity II · A · Weighing and the scale' },
         { id: 'dg-clarity-2b', title: 'Clarity II · B · Plotting and tools' } ] },
       { n: 3, title: 'Colour and carat', modules: [
-        { id: 'dg-colour-grading', title: 'Colour Grading', film: 'Mystery of Diamond Color' },
+        { id: 'dg-colour-grading', title: 'Colour · A · D to Z', film: 'Mystery of Diamond Color' },
+        { id: 'dg-fancy-colour', title: 'Colour · B · Fancy colours' },
+        { id: 'dg-colour-masters', title: 'Colour · C · Grading with master stones' },
         { id: 'dg-measurements', title: 'Measurements & Carat Weight' } ] },
       { n: 4, title: 'Cut', modules: [
         { id: 'dg-proportions', title: 'Estimating Proportions', film: 'Inside the Diamond' },

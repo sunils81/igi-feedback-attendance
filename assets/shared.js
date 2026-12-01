@@ -12502,7 +12502,7 @@ window.gasGet = (function () {
       // requires picking the date deliberately — this button should never be
       // clickable for a non-class day, or an instructor can auto-create a session
       // (and a phantom attendance record) on a day class was never scheduled.
-      var todayDow = new Date(today + 'T00:00:00+05:30').getDay(); // 0=Sun..6=Sat
+      var todayDow = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun..6=Sat; `today` is the IST date, so read it in UTC (independent of the device's time zone)
       var todayIsWeekendDay = (todayDow === 0 || todayDow === 6);
       var codesQs = current.map(function (b) { return encodeURIComponent(b.batch_code); }).join(',');
       // Pull the full session history (not just today) for these batches in one call,

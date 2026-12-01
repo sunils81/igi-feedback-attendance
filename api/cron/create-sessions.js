@@ -61,7 +61,12 @@ export default async function handler(req, res) {
 
   // Skip weekends — sessions are Mon–Fri only (instructors create manually if Sat needed),
   // except 2027 3-week batches, which run Mon–Sat.
-  const dayOfWeek = new Date(today + 'T00:00:00+05:30').getDay(); // 0=Sun, 6=Sat
+  // `today` is already the IST calendar date, so read its weekday in UTC. The old
+  // `new Date(today + 'T00:00:00+05:30').getDay()` used the server's clock zone — Vercel
+  // runs on UTC, where IST midnight is still the previous day — so every Saturday was
+  // treated as a Friday (a session auto-created for every batch, taking a syllabus day)
+  // and every Monday as a Sunday (no session, no topic). Fixed 2026-12-01.
+  const dayOfWeek = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun, 6=Sat
   // Saturday is a teaching day only for the 2027 3-week (full-day, Mon-Sat) DG/CSG plan.
   const saturdayOnly = dayOfWeek === 6;
   if (dayOfWeek === 0) {

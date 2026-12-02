@@ -78,9 +78,12 @@ function drawCohort() {
     '<h3 style="margin:14px 0 2px">' + esc(c.client) + ' · ' + esc(c.name) + '</h3><div class="sub">' + esc(c.market) + ' · pass mark ' + c.pass_pct + '% · lessons ' + esc((c.courses || []).join(', ')) + (c.starts_on ? ' · ' + esc(c.starts_on) + ' to ' + esc(c.ends_on || 'open') : '') + '</div>' +
     '<div class="sub" style="margin-top:6px">Sign-in page: <b>' + esc(location.origin + '/el.html') + '</b> · learners choose this cohort, then use their email and the common password ' + (c.listed === false ? '(this cohort is hidden from the list, so send them <b>' + esc(location.origin + '/el.html?c=' + c.id) + '</b>)' : '') + '</div>' +
     '<div id="el-sum" class="sub">Loading summary…</div>' +
-    '<div style="border:1px dashed #94a3b8;border-radius:12px;padding:12px;margin:12px 0"><b>Add people</b> — upload an Excel/CSV with columns <i>Name, Email, Employee ID</i>, or paste rows from Excel. Any number of rows; duplicates (same email or employee ID) are skipped.<br>' +
+    '<div style="border:1px dashed #94a3b8;border-radius:12px;padding:12px;margin:12px 0"><b>Add people</b> — upload an Excel/CSV with columns <i>Name, Email, Employee ID</i>, or paste rows from Excel. Any number of rows; duplicates (same email or employee ID) are skipped. <a href="#" onclick="IGIEL.template();return false" style="font-weight:600">⬇ Download the blank CSV template</a><br>' +
     '<input type="file" id="el-file" accept=".xlsx,.xls,.csv" style="margin:8px 0"> <textarea id="el-paste" rows="3" placeholder="…or paste here: Name [tab] Email [tab] Employee ID, one person per line" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:13px"></textarea>' +
-    '<button style="' + BTN + '" onclick="IGIEL.addRoster()">Add to cohort</button> <span id="el-addmsg" class="sub"></span></div>' +
+    '<button style="' + BTN + '" onclick="IGIEL.addRoster()">Add to cohort</button> <span id="el-addmsg" class="sub"></span></div>' 
+    '<div style="border:1px dashed #94a3b8;border-radius:12px;padding:12px;margin:12px 0"><b>Add one person</b> — for a single student or associate<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+    '<input id="el-one-n" placeholder="Full name" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;flex:1;min-width:150px"><input id="el-one-e" type="email" placeholder="Email (used to sign in)" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;flex:1;min-width:190px"><input id="el-one-i" placeholder="Employee ID (optional)" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;flex:1;min-width:140px">' +
+    '<button style="' + BTN + '" onclick="IGIEL.addOne()">Add person</button></div></div>' +
     '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="el-q" placeholder="Search name, email, employee ID" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:240px" value="' + esc(S.q) + '" onkeydown="if(event.key===\'Enter\')IGIEL.search()"><button style="' + BTN2 + '" onclick="IGIEL.search()">Search</button><button style="' + BTN2 + ';margin-left:auto" onclick="IGIEL.exportResults()">⬇ Download results (CSV)</button> <button style="' + BTN + '" onclick="IGIEL.exportLinks()">⬇ Download all links (CSV)</button></div>' +
     '<div id="el-rows" style="overflow-x:auto;margin-top:10px"></div>';
   call('el_cohort_summary', { p_cohort: c.id }, function (e, d) {
@@ -105,6 +108,19 @@ function rows() {
     var pages = Math.max(1, Math.ceil(d.total / PAGE));
     h += '</table><div style="margin-top:8px;font-size:13px">' + d.total + ' people · page ' + (S.page + 1) + ' of ' + pages + ' <button style="' + BTN2 + '" ' + (S.page ? '' : 'disabled') + ' onclick="IGIEL.go(-1)">‹</button> <button style="' + BTN2 + '" ' + (S.page + 1 < pages ? '' : 'disabled') + ' onclick="IGIEL.go(1)">›</button></div>';
     el.innerHTML = h;
+  });
+}
+function template() {
+  var csv = 'Name,Email,Employee ID\n';
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'elearning-cohort-roster-template.csv'; a.click();
+}
+function addOne() {
+  var v = function (id) { return (document.getElementById(id).value || '').trim(); };
+  if (!v('el-one-n')) return toast('Please enter the name', 'error');
+  if (!v('el-one-e')) return toast('Please enter the email, as they sign in with it', 'error');
+  call('el_roster_add', { p_cohort: S.cur.id, p_rows: [{ name: v('el-one-n'), email: v('el-one-e'), emp_id: v('el-one-i') }] }, function (e, d) {
+    if (e || !d || d.status !== 'ok') return toast('Could not add: ' + ((d && d.reason) || e), 'error');
+    S.flash = d.added ? v('el-one-n') + ' added.' : 'Not added: this email or employee ID is already in the cohort.'; S.page = 0; drawCohort();
   });
 }
 function parseRows(aoa) {
@@ -203,12 +219,15 @@ function review() {
         var f = filmBy[n];
         h += f ? '<button style="' + BTN2 + '" onclick="IGIEL.watch(\'' + c.code + '\',' + n + ')">▶ Section ' + n + ' · ' + esc(f.title) + ' (' + Math.floor(f.duration_s / 60) + ':' + ('0' + (f.duration_s % 60)).slice(-2) + ')</button>' : '<span style="color:#94a3b8;font-size:12.5px;padding:8px 4px">Section ' + n + ': no video yet</span>';
       }
-      h += '</div><details><summary style="cursor:pointer;font-weight:600;font-size:13px">Questions and answers (' + c.questions.length + ')</summary>';
-      c.questions.forEach(function (q) {
-        h += '<div style="margin:10px 0 0;font-size:13px"><span style="color:#64748b">Section ' + q.sec + ' · Q' + q.qno + (q.active ? '' : ' · INACTIVE (not shown to learners)') + '</span><br><b>' + esc(q.question) + '</b>' +
+      h += '</div>';
+      var qb = function (q, tag) {
+        return '<div style="margin:10px 0 0;font-size:13px"><span style="color:#64748b">' + tag + (q.active ? '' : ' · INACTIVE (not shown to learners)') + '</span><br><b>' + esc(q.question) + '</b>' +
           q.options.map(function (o, i) { return '<div style="padding:2px 0 2px 14px;' + (i === q.correct ? 'color:#1a8f5a;font-weight:700' : '') + '">' + (i === q.correct ? '✓ ' : '○ ') + esc(o) + '</div>'; }).join('') + '</div>';
-      });
-      h += '</details><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="elr-note-' + ci + '" placeholder="Note (optional)" value="' + esc(rv ? rv.note : '') + '" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:240px;flex:1">' +
+      };
+      var cf = c.questions.filter(function (q) { return q.kind === 'cfu'; }), qz = c.questions.filter(function (q) { return q.kind !== 'cfu'; });
+      h += '<details><summary style="cursor:pointer;font-weight:600;font-size:13px">Check for Understanding, one after each video (' + cf.length + ')</summary>' + cf.map(function (q) { return qb(q, 'After video ' + q.sec); }).join('') + '</details>';
+      h += '<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:600;font-size:13px">Lesson quiz, end of lesson (' + qz.length + ')</summary>' + qz.map(function (q) { return qb(q, 'Quiz Q' + q.qno); }).join('') + '</details>';
+      h += '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="elr-note-' + ci + '" placeholder="Note (optional)" value="' + esc(rv ? rv.note : '') + '" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:240px;flex:1">' +
         '<button style="' + BTN + '" onclick="IGIEL.signoff(\'' + c.code + '\',\'confirmed\',' + ci + ')">✓ Confirm lesson</button><button style="' + BTN2 + '" onclick="IGIEL.signoff(\'' + c.code + '\',\'changes\',' + ci + ')">Needs changes</button></div></div>';
     });
     S.mount.innerHTML = h;
@@ -270,7 +289,7 @@ function rmStaff(n) { if (!confirm('Remove ' + n + ' as co-admin?')) return; cal
 window.IGIEL = {
   tab: showTab, review: review, signoff: signoff, preview: preview, watch: watch, addStaff: addStaff, rmStaff: rmStaff,
   mount: mount, form: form, save: save, open: open, back: function () { list(); },
-  addRoster: addRoster, exportLinks: exportLinks, exportResults: exportResults, act: act,
+  addRoster: addRoster, template: template, addOne: addOne, exportLinks: exportLinks, exportResults: exportResults, act: act,
   search: function () { S.q = document.getElementById('el-q').value.trim(); S.page = 0; rows(); },
   go: function (n) { S.page = Math.max(0, S.page + n); rows(); },
   copy: function (b) { var u = link(b.getAttribute('data-t')); try { navigator.clipboard.writeText(u); toast('Link copied'); } catch (x) { prompt('Copy this link', u); } }

@@ -8252,12 +8252,12 @@ window.gasGet = (function () {
   };
   function slProgrammeFor(course) { return SL_COURSE_PROGRAMME[String(course || '').trim().toLowerCase()] || ''; }
 
-  /* The programme in order. A module with no `video` yet shows as "coming soon"; gating
+  /* The program in order. A module with no `video` yet shows as "coming soon"; gating
      still applies, so nothing after an unfinished module opens. Film ids match films.js. */
   var SL_PROGRAMMES = {
     DG: { title: 'Smart Learning · Diamond Graduate', weeks: [
       { n: 1, title: 'Foundations of diamond', modules: [
-        { id: 'dg-welcome', title: 'Welcome to the programme (Module 0)' },
+        { id: 'dg-welcome', title: 'Welcome to the program (Module 0)' },
         { id: 'dg-parts-polished', title: 'Parts of a Polished Diamond', film: 'Diamond Disassembled' },
         { id: 'dg-evolution-1a', title: 'Evolution of Diamonds · 1A · Why diamonds are valued' },
         { id: 'dg-evolution-1b', title: 'Evolution of Diamonds · 1B · Born in the Earth' },
@@ -8279,27 +8279,27 @@ window.gasGet = (function () {
         { id: 'dg-clarity-1c', title: 'Clarity I · C · Blemishes and structure' },
         { id: 'dg-clarity-2a', title: 'Clarity II · A · Weighing and the scale' },
         { id: 'dg-clarity-2b', title: 'Clarity II · B · Plotting and tools' } ] },
-      { n: 3, title: 'Colour and carat', modules: [
-        { id: 'dg-colour-grading', title: 'Colour · A · D to Z', film: 'Mystery of Diamond Color' },
-        { id: 'dg-fancy-colour', title: 'Colour · B · Fancy colours' },
-        { id: 'dg-colour-masters', title: 'Colour · C · Grading with master stones' },
+      { n: 3, title: 'Color and carat', modules: [
+        { id: 'dg-colour-grading', title: 'Color · A · D to Z', film: 'Mystery of Diamond Color' },
+        { id: 'dg-fancy-colour', title: 'Color · B · Fancy colors' },
+        { id: 'dg-colour-masters', title: 'Color · C · Grading with master stones' },
         { id: 'dg-measurements', title: 'Measurements & Carat Weight' } ] },
       { n: 4, title: 'Cut', modules: [
         { id: 'dg-proportions', title: 'Estimating Proportions', film: 'Inside the Diamond' },
         { id: 'dg-cut-finish', title: 'Cut & Finish Grades', film: 'From Rough to Radiant' },
         { id: 'dg-fancy-shapes', title: 'Fancy Shapes' } ] },
       { n: 5, title: 'Identification', modules: [
-        { id: 'dg-treatments', title: 'Colour & Clarity Treatments' },
+        { id: 'dg-treatments', title: 'Color & Clarity Treatments' },
         { id: 'dg-synthetics-imitations', title: 'Lab-Grown Diamonds & Imitations', film: 'CVD: Earth vs Lab' } ] },
-      { n: 6, title: 'Trade and jewellery', modules: [
+      { n: 6, title: 'Trade and jewelry', modules: [
         { id: 'dg-pricing', title: 'Diamond Pricing' },
         { id: 'dg-jewellery-business', title: 'Jewelry Business Essentials' },
         { id: 'dg-assortment', title: 'Small Diamond Assortment' },
-        { id: 'dg-settings', title: 'Settings in Jewellery' },
-        { id: 'dg-mounted-jewellery', title: 'Grading Mounted Jewellery' },
+        { id: 'dg-settings', title: 'Settings in Jewelry' },
+        { id: 'dg-mounted-jewellery', title: 'Grading Mounted Jewelry' },
         { id: 'dg-metal-qa', title: 'IGI Metal Quality Assurance' } ] }
     ] },
-    CSG: { title: 'Smart Learning · Coloured Stone Graduate', weeks: [] }
+    CSG: { title: 'Smart Learning · Colored Stone Graduate', weeks: [] }
   };
 
   function slTodayISO() { return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); }

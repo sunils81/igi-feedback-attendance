@@ -19,10 +19,10 @@ function mount(id) {
 }
 function showTab(t) {
   S.tab = t;
-  document.getElementById('el-nav').innerHTML = [['cohorts', 'Cohorts & people'], ['review', 'Review content'], ['staff', 'Co-admins']].map(function (x) {
+  document.getElementById('el-nav').innerHTML = [['cohorts', 'Cohorts & people'], ['review', 'Review content'], ['staff', 'Co-admins'], ['guide', '📖 Guide']].map(function (x) {
     return '<button style="' + (x[0] === t ? BTN : BTN2) + '" onclick="IGIEL.tab(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('');
   S.mount = document.getElementById('el-body'); S.mount.innerHTML = '<div class="sub">Loading…</div>';
-  if (t === 'cohorts') list(); else if (t === 'review') review(); else staff();
+  if (t === 'cohorts') list(); else if (t === 'review') review(); else if (t === 'guide') guide(); else staff();
 }
 function list() {
   call('el_cohorts_list', {}, function (e, d) {
@@ -110,6 +110,27 @@ function rows() {
     el.innerHTML = h;
   });
 }
+function guide() {
+  var url = location.origin + '/el.html';
+  var H = 'font-size:15px;margin:18px 0 6px;color:#0d1b2e', P = 'font-size:13.5px;line-height:1.6;margin:4px 0;color:#1e293b', L = 'font-size:13.5px;line-height:1.7;margin:4px 0 4px 18px;padding:0;color:#1e293b';
+  var msg = 'Hello,\n\nYou have been enrolled in the IGI eLearning programme.\n\n1. Open ' + url + '\n2. Choose your cohort: <COHORT NAME>\n3. Enter your work email and this password: <COMMON PASSWORD>\n4. Create your own password when asked. Use it from then on.\n\nWatch each short video, answer the one question after it, then take the lesson quiz. You can stop and come back any time; your progress is saved.\n\nThank you.';
+  window.IGIEL_msg = msg;
+  S.mount.innerHTML = '<div style="max-width:820px">' +
+    '<h3 style="margin:0 0 4px">International eLearning: guide for co-admins</h3><div class="sub" style="margin:0 0 6px">Everything you need to run a corporate or overseas batch. This area is separate from India batches, students and revenue.</div>' +
+    '<h4 style="' + H + '">1. What learners go through</h4><ul style="' + L + '"><li>They sign in, then watch <b>5 short videos</b> per lesson.</li><li>After each video they answer <b>one Check for Understanding (CFU)</b> question. A wrong answer sends them back to the same video, as many times as it takes. A right answer moves them on.</li><li>After video 5 they take the <b>lesson quiz</b>: 12 questions. Below the pass mark (default 80%) they try again, with no waiting. At or above it they pass; 100% is recorded as a pass with 100%.</li></ul>' +
+    '<h4 style="' + H + '">2. Create a cohort</h4><ol style="' + L + '"><li>Open <b>Cohorts &amp; people</b> and press <b>+ New cohort</b>.</li><li><b>Cohort name</b>: use a neutral name such as <i>Batch A – Jan 2027</i>. It appears in the sign-in dropdown that anyone can see, so do not put the client name in it.</li><li>Fill in the client, market (never India), language, opening and closing dates (optional), pass mark and the lessons.</li><li>Set the <b>Common password</b> (at least 6 characters). Learners use it once, for their first sign-in.</li><li>Leave <b>Show in the sign-in list</b> ticked, or untick it to hide the cohort. A hidden cohort uses its own direct link, shown on the cohort screen.</li><li>Press <b>Save cohort</b>.</li></ol>' +
+    '<h4 style="' + H + '">3. Add people</h4><ul style="' + L + '"><li><b>Many people:</b> open the cohort, press <b>Download the blank CSV template</b>, fill in Name, Email and Employee ID (email is required, as it is the sign-in), then upload it or paste the rows. Any number of people; duplicates are skipped.</li><li><b>One person:</b> use <b>Add one person</b> on the same screen.</li></ul>' +
+    '<h4 style="' + H + '">4. Tell people how to sign in</h4><div style="' + P + '">Everyone uses the same page: <b>' + esc(url) + '</b>. Copy this message, fill in the cohort name and common password, and send it.</div>' +
+    '<textarea readonly rows="11" style="width:100%;margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:13px/1.5 inherit;font-family:inherit">' + esc(msg) + '</textarea><button style="' + BTN2 + '" onclick="navigator.clipboard.writeText(window.IGIEL_msg);IGIEL.flash(\'Message copied\')">Copy message</button>' +
+    '<h4 style="' + H + '">5. Follow progress</h4><ul style="' + L + '"><li>The cohort screen shows who has started, which section they are on, quiz attempts, best score and last seen.</li><li><b>Download results (CSV)</b> gives one row per person for the whole cohort.</li></ul>' +
+    '<h4 style="' + H + '">6. Looking after one person (the “More…” menu)</h4><ul style="' + L + '"><li><b>Reset their password:</b> they forgot it. They sign in again with the cohort’s common password and create a new one.</li><li><b>Unlock sign-in:</b> they were locked out (5 wrong tries lock the account for 15 minutes).</li><li><b>Pause access / Restore access:</b> switch a person off or on without losing progress.</li><li><b>New link:</b> creates a personal link as a backup way in, and copies it.</li><li><b>Reset progress</b> starts them again from the beginning. <b>Remove</b> deletes them and their progress.</li></ul>' +
+    '<h4 style="' + H + '">7. Change the common password or close a cohort</h4><div style="' + P + '">Open the cohort, press <b>Edit</b>, type a new common password (leave it blank to keep the old one) or change the status to Closed. People who already created their own password are not affected by a new common password.</div>' +
+    '<h4 style="' + H + '">8. Check the content</h4><div style="' + P + '"><b>Review content</b> lets you watch every video, read every CFU and quiz question with its correct answer, walk through the course as a learner, and confirm each lesson. Nothing there is recorded against any learner.</div>' +
+    '<h4 style="' + H + '">9. Co-admins</h4><div style="' + P + '"><b>Co-admins</b> lets you add other people who can run cohorts, and remove them.</div>' +
+    '<h4 style="' + H + '">10. If something goes wrong</h4><ul style="' + L + '"><li><b>“These details did not match”:</b> check the cohort, the email (it must be on the roster) and the password. After a reset, they use the common password again.</li><li><b>Cohort missing from the dropdown:</b> it needs a common password, must be Active and shown in the sign-in list, and today must be inside its opening and closing dates.</li><li><b>A video is “not available yet”:</b> that lesson’s videos are still being added.</li><li><b>Wrong answer in the content:</b> tell Sunil which lesson and which question.</li></ul>' +
+    '</div>';
+}
+function flash(m) { toast(m); }
 function template() {
   var csv = 'Name,Email,Employee ID\n';
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'elearning-cohort-roster-template.csv'; a.click();
@@ -289,7 +310,7 @@ function rmStaff(n) { if (!confirm('Remove ' + n + ' as co-admin?')) return; cal
 window.IGIEL = {
   tab: showTab, review: review, signoff: signoff, preview: preview, watch: watch, addStaff: addStaff, rmStaff: rmStaff,
   mount: mount, form: form, save: save, open: open, back: function () { list(); },
-  addRoster: addRoster, template: template, addOne: addOne, exportLinks: exportLinks, exportResults: exportResults, act: act,
+  addRoster: addRoster, template: template, flash: flash, addOne: addOne, exportLinks: exportLinks, exportResults: exportResults, act: act,
   search: function () { S.q = document.getElementById('el-q').value.trim(); S.page = 0; rows(); },
   go: function (n) { S.page = Math.max(0, S.page + n); rows(); },
   copy: function (b) { var u = link(b.getAttribute('data-t')); try { navigator.clipboard.writeText(u); toast('Link copied'); } catch (x) { prompt('Copy this link', u); } }

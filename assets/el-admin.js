@@ -48,6 +48,8 @@ function form(i) {
     '<label>Language<select id="elf-lang" style="' + inp + '"><option value="en">English</option></select></label>' +
     '<label>Opens<input id="elf-start" type="date" style="' + inp + '" value="' + esc(c.starts_on || '') + '"></label><label>Closes<input id="elf-end" type="date" style="' + inp + '" value="' + esc(c.ends_on || '') + '"></label>' +
     '<label>Pass mark %<input id="elf-pass" type="number" min="50" max="100" style="' + inp + '" value="' + (c.pass_pct || 80) + '"></label>' +
+    '<label>Common password (first sign-in)<input id="elf-pw" style="' + inp + '" placeholder="' + (c.has_pw ? 'Set. Type a new one to change' : 'At least 6 characters') + '" autocomplete="off"></label>' +
+    '<label style="align-self:end"><input type="checkbox" id="elf-listed"' + (c.listed === false ? '' : ' checked') + '> Show in the sign-in list</label>' +
     (i != null ? '<label>Status<select id="elf-status" style="' + inp + '"><option' + (c.status === 'Active' ? ' selected' : '') + '>Active</option><option' + (c.status === 'Closed' ? ' selected' : '') + '>Closed</option></select></label>' : '') + '</div>' +
     '<div style="margin-top:10px;font-size:13px"><b>Lessons in this cohort</b><br>' + COURSES.map(function (k) { return '<label style="margin-right:14px"><input type="checkbox" class="elf-c" value="' + k[0] + '"' + ((c.courses || []).indexOf(k[0]) >= 0 ? ' checked' : '') + '> ' + k[0] + ' ' + k[1] + '</label>'; }).join('') + '</div>' +
     '<div style="margin-top:12px"><button style="' + BTN + '" onclick="IGIEL.save(' + (i == null ? 'null' : i) + ')">Save cohort</button> <button style="' + BTN2 + '" onclick="document.getElementById(\'el-form\').innerHTML=\'\'">Cancel</button></div></div>';
@@ -58,9 +60,15 @@ function save(i) {
   if (!v('elf-name') || !v('elf-client') || !cs.length) return toast('Name, client and at least one lesson are needed', 'error');
   var p = { name: v('elf-name'), client: v('elf-client'), market: v('elf-market'), lang: v('elf-lang'), courses: cs, starts_on: v('elf-start'), ends_on: v('elf-end'), pass_pct: +v('elf-pass') || 80 };
   if (i != null) { p.id = S.cohorts[i].id; p.status = v('elf-status'); }
+  var pw = v('elf-pw'), listed = document.getElementById('elf-listed').checked;
+  if (pw && pw.length < 6) return toast('The common password needs at least 6 characters', 'error');
+  if (!pw && (i == null || !S.cohorts[i].has_pw)) return toast('Please set a common password for this cohort', 'error');
   call('el_cohort_save', { p: p }, function (e, d) {
     if (e || !d || d.status !== 'ok') return toast('Could not save: ' + ((d && d.reason) || e), 'error');
-    toast('Cohort saved'); if (i != null) { S.cur = null; } list();
+    call('el_cohort_access', { p_id: d.id, p_listed: listed, p_password: pw || null }, function (e2, d2) {
+      if (e2 || !d2 || d2.status !== 'ok') return toast('Cohort saved, but the password could not be set: ' + ((d2 && d2.reason) || e2), 'error');
+      toast('Cohort saved'); if (i != null) { S.cur = null; } list();
+    });
   });
 }
 function open(i) { S.cur = S.cohorts[i]; S.page = 0; S.q = ''; drawCohort(); }
@@ -68,6 +76,7 @@ function drawCohort() {
   var c = S.cur;
   S.mount.innerHTML = '<button style="' + BTN2 + '" onclick="IGIEL.back()">← All cohorts</button> <button style="' + BTN2 + '" onclick="IGIEL.form(' + S.cohorts.indexOf(c) + ')">Edit</button><div id="el-form"></div>' +
     '<h3 style="margin:14px 0 2px">' + esc(c.client) + ' · ' + esc(c.name) + '</h3><div class="sub">' + esc(c.market) + ' · pass mark ' + c.pass_pct + '% · lessons ' + esc((c.courses || []).join(', ')) + (c.starts_on ? ' · ' + esc(c.starts_on) + ' to ' + esc(c.ends_on || 'open') : '') + '</div>' +
+    '<div class="sub" style="margin-top:6px">Sign-in page: <b>' + esc(location.origin + '/el.html') + '</b> · learners choose this cohort, then use their email and the common password ' + (c.listed === false ? '(this cohort is hidden from the list, so send them <b>' + esc(location.origin + '/el.html?c=' + c.id) + '</b>)' : '') + '</div>' +
     '<div id="el-sum" class="sub">Loading summary…</div>' +
     '<div style="border:1px dashed #94a3b8;border-radius:12px;padding:12px;margin:12px 0"><b>Add people</b> — upload an Excel/CSV with columns <i>Name, Email, Employee ID</i>, or paste rows from Excel. Any number of rows; duplicates (same email or employee ID) are skipped.<br>' +
     '<input type="file" id="el-file" accept=".xlsx,.xls,.csv" style="margin:8px 0"> <textarea id="el-paste" rows="3" placeholder="…or paste here: Name [tab] Email [tab] Employee ID, one person per line" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:13px"></textarea>' +
@@ -90,7 +99,7 @@ function rows() {
     d.rows.forEach(function (r) {
       var pr = (r.progress || []).map(function (p) { return esc(p.course) + ': ' + (p.grade ? (p.grade === 'pass100' ? 'passed 100%' : 'passed') + ' (' + p.best_score + '/' + p.best_total + ')' : (p.unlocked > 5 ? 'at quiz' : 'section ' + p.unlocked)); }).join('<br>') || '<span style="color:#94a3b8">not started</span>';
       h += '<tr><td style="' + TD + '"><b>' + esc(r.name) + '</b>' + (r.status !== 'Active' ? ' <span style="color:#b45309">(paused)</span>' : '') + '</td><td style="' + TD + '">' + esc(r.email) + '<br><span style="color:#64748b">' + esc(r.emp_id) + '</span></td><td style="' + TD + '">' + pr + '</td><td style="' + TD + '">' + (r.last_seen ? new Date(r.last_seen).toLocaleString('en-GB') : '—') + '</td>' +
-        '<td style="' + TD + ';white-space:nowrap"><button style="' + BTN2 + '" data-t="' + esc(r.token) + '" onclick="IGIEL.copy(this)">Copy link</button> <select onchange="IGIEL.act(this,\'' + r.id + '\')" style="padding:6px;border-radius:8px"><option value="">More…</option><option value="' + (r.status === 'Active' ? 'pause' : 'activate') + '">' + (r.status === 'Active' ? 'Pause access' : 'Restore access') + '</option><option value="newtoken">New link</option><option value="reset">Reset progress</option><option value="delete">Remove</option></select></td></tr>';
+        '<td style="' + TD + ';white-space:nowrap"><button style="' + BTN2 + '" data-t="' + esc(r.token) + '" onclick="IGIEL.copy(this)">Copy link</button> <select onchange="IGIEL.act(this,\'' + r.id + '\')" style="padding:6px;border-radius:8px"><option value="">More…</option><option value="' + (r.status === 'Active' ? 'pause' : 'activate') + '">' + (r.status === 'Active' ? 'Pause access' : 'Restore access') + '</option><option value="resetpw">Reset their password</option><option value="unlock">Unlock sign-in</option><option value="newtoken">New link</option><option value="reset">Reset progress</option><option value="delete">Remove</option></select></td></tr>';
     });
     if (!d.rows.length) h += '<tr><td colspan="5" style="' + TD + ';color:#64748b">No people yet.</td></tr>';
     var pages = Math.max(1, Math.ceil(d.total / PAGE));
@@ -148,7 +157,7 @@ function act(sel, id) {
   if (a === 'reset' && !confirm('Reset all progress for this person?')) return;
   call('el_learner_set', { p_id: id, p_action: a, p_course: null }, function (e, d) {
     if (!d || d.status !== 'ok') return toast('Could not do that', 'error');
-    if (a === 'newtoken') { try { navigator.clipboard.writeText(link(d.token)); } catch (x) {} toast('New link created and copied. The old link no longer works.'); } else toast('Done');
+    if (a === 'newtoken') { try { navigator.clipboard.writeText(link(d.token)); } catch (x) {} toast('New link created and copied. The old link no longer works.'); } else toast(a === 'resetpw' ? 'Password reset. They sign in with the cohort password and create a new one.' : 'Done');
     rows();
   });
 }

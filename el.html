@@ -35,12 +35,12 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
 <body>
 <header><img src="assets/igi-school-of-gemology-white-logo.svg" alt="IGI" onerror="this.style.display='none'"><span class="t">eLearning</span><span class="who" id="who"></span></header>
 <main id="app"><div class="card center">Loading…</div></main>
-<footer>International Gemological Institute · Do not share your personal link</footer>
+<footer>International Gemological Institute · Do not share your password</footer>
 <script src="assets/hls.min.js"></script>
 <script>
 (function () {
   var SB = 'https://atbexvtrcopaagcdbpqi.supabase.co', AK = 'sb_publishable_TpzxX5a3M7lnFeND8xLfhQ_YJOxOkhb';
-  var TOKEN = (new URLSearchParams(location.search).get('t') || '').trim();
+  var TOKEN = (new URLSearchParams(location.search).get('t') || '').trim() || (function () { try { return localStorage.getItem('igi_el_t') || ''; } catch (e) { return ''; } })();
   var app = document.getElementById('app'), S = {me: null, course: null, sec: 1};
   var hls = null;
 
@@ -51,13 +51,63 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function html(h) { app.innerHTML = h; window.scrollTo(0, 0); }
   function killVideo() { if (hls) { hls.destroy(); hls = null; } }
-  function fail(msg) { killVideo(); html('<div class="err card"><h2>' + esc(msg) + '</h2><p class="sub">Please use the personal link you were sent. If it still does not open, ask your course coordinator for a new one.</p></div>'); }
+  function fail(msg) { killVideo(); html('<div class="err card"><h2>' + esc(msg) + '</h2><p class="sub">Please try again, or ask your course coordinator for help.</p></div>'); }
+
+  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function stored(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function signOut() { store('igi_el_t', null); TOKEN = ''; S.me = null; document.getElementById('who').innerHTML = ''; signin(); }
+
+  function signin(note) {
+    killVideo();
+    var pre = (new URLSearchParams(location.search).get('c') || '').trim();
+    html('<div class="card" style="max-width:460px;margin:30px auto"><h2>Sign in</h2><div class="sub">Choose your cohort and sign in with your work email. First time? Use the password your coordinator gave you; you will then create your own.</div>' +
+      '<div id="sn-msg"></div><label class="sub" style="display:block;margin:0">Cohort</label><select id="sn-c" style="width:100%;padding:11px;margin:4px 0 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><option value="">Loading…</option></select>' +
+      '<label class="sub" style="display:block;margin:0">Email</label><input id="sn-e" type="email" autocomplete="username" style="width:100%;padding:11px;margin:4px 0 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit">' +
+      '<label class="sub" style="display:block;margin:0">Password / PIN</label><input id="sn-p" type="password" autocomplete="current-password" style="width:100%;padding:11px;margin:4px 0 16px;border:1.5px solid var(--line);border-radius:10px;font:inherit">' +
+      '<button id="sn-go" style="width:100%">Sign in</button><p class="sub" style="margin:14px 0 0">Forgot your password? Ask your coordinator to reset it.</p></div>');
+    var msg = function (t) { document.getElementById('sn-msg').innerHTML = t ? '<div class="msg bad">' + esc(t) + '</div>' : ''; };
+    if (note) msg(note);
+    rpc('el_cohorts_public', {}).then(function (rows) {
+      var sel = document.getElementById('sn-c'); rows = Array.isArray(rows) ? rows : [];
+      sel.innerHTML = '<option value="">Select your cohort…</option>' + rows.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === pre ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('');
+      if (pre && !rows.some(function (c) { return c.id === pre; })) sel.innerHTML += '<option value="' + esc(pre) + '" selected>Your cohort</option>';
+    }).catch(function () { msg('Could not reach the server. Check your connection and try again.'); });
+    var go = document.getElementById('sn-go');
+    function submit() {
+      var c = document.getElementById('sn-c').value, e = document.getElementById('sn-e').value.trim(), p = document.getElementById('sn-p').value;
+      if (!c || !e || !p) return msg('Please choose your cohort and enter your email and password.');
+      go.disabled = true; msg('');
+      rpc('el_login', {p_cohort: c, p_email: e, p_secret: p}).then(function (r) {
+        go.disabled = false;
+        if (!r || r.status !== 'ok') return msg(r && r.reason === 'locked' ? 'Too many attempts. Please wait 15 minutes, or ask your coordinator to unlock you.' : 'These details did not match. Check your cohort, email and password.');
+        TOKEN = r.token; store('igi_el_t', TOKEN);
+        if (r.must_set) setPw(); else load();
+      }).catch(function () { go.disabled = false; msg('Could not reach the server. Check your connection and try again.'); });
+    }
+    go.onclick = submit;
+    document.getElementById('sn-p').onkeydown = function (ev) { if (ev.key === 'Enter') submit(); };
+  }
+  function setPw() {
+    html('<div class="card" style="max-width:460px;margin:30px auto"><h2>Create your own password</h2><div class="sub">Choose a password or PIN (at least 6 characters). You will use it to sign in from now on.</div><div id="sp-msg"></div>' +
+      '<input id="sp-a" type="password" placeholder="New password / PIN" autocomplete="new-password" style="width:100%;padding:11px;margin:4px 0 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit">' +
+      '<input id="sp-b" type="password" placeholder="Type it again" autocomplete="new-password" style="width:100%;padding:11px;margin:4px 0 16px;border:1.5px solid var(--line);border-radius:10px;font:inherit"><button id="sp-go" style="width:100%">Save and continue</button></div>');
+    var msg = function (t) { document.getElementById('sp-msg').innerHTML = t ? '<div class="msg bad">' + esc(t) + '</div>' : ''; };
+    document.getElementById('sp-go').onclick = function () {
+      var a = document.getElementById('sp-a').value, b = document.getElementById('sp-b').value;
+      if (a.length < 6) return msg('Please use at least 6 characters.');
+      if (a !== b) return msg('The two entries do not match.');
+      rpc('el_set_password', {p_token: TOKEN, p_new: a}).then(function (r) {
+        if (r && (r.status === 'ok' || r.reason === 'already_set')) load(); else msg('Could not save. Please try again.');
+      }).catch(function () { msg('Could not reach the server.'); });
+    };
+  }
 
   function load() {
-    if (!TOKEN) return fail('This page needs your personal link');
+    if (!TOKEN) return signin();
     rpc('el_open', {p_token: TOKEN}).then(function (r) {
-      if (!r || r.status !== 'ok') return fail('This link is not active');
-      S.me = r; document.getElementById('who').innerHTML = esc(r.name) + '<br>' + esc(r.client);
+      if (!r || r.status !== 'ok') { store('igi_el_t', null); TOKEN = ''; return signin('Please sign in again.'); }
+      S.me = r; document.getElementById('who').innerHTML = esc(r.name) + '<br>' + esc(r.client) + ' · <a href="#" id="so" style="color:#fff;text-decoration:underline">Sign out</a>';
+      document.getElementById('so').onclick = function (ev) { ev.preventDefault(); signOut(); };
       if (S.course) { var c = r.courses.filter(function (x) { return x.code === S.course.code; })[0]; if (c) S.course = c; }
       home();
     }).catch(function () { fail('Could not reach the server. Check your connection and try again.'); });

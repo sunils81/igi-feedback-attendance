@@ -8257,7 +8257,7 @@ window.gasGet = (function () {
   var SL_PROGRAMMES = {
     DG: { title: 'Smart Learning · Diamond Graduate', weeks: [
       { n: 1, title: 'Foundations of diamond', modules: [
-        { id: 'dg-welcome', title: 'Welcome to the program (Module 0)' },
+        { id: 'dg-welcome', title: 'Welcome to the program' },
         { id: 'dg-parts-polished', title: 'Parts of a Polished Diamond', film: 'Diamond Disassembled' },
         { id: 'dg-evolution-1a', title: 'Evolution of Diamonds · 1A · Why diamonds are valued' },
         { id: 'dg-evolution-1b', title: 'Evolution of Diamonds · 1B · Born in the Earth' },

@@ -289,33 +289,46 @@ function perSub() { var p = window.IGIPeriod || {}; if (!p.from && !p.to) return
 function topics(cohort, learner, cb) { call('el_topics', Object.assign({ p_cohort: cohort || null, p_learner: learner || null }, cohort ? PER() : {}), function (e, d) { cb(d && d.status === 'ok' ? d : { topics: [], first: [], days: [], titles: [] }); }); }
 function fetchCohort(id, internal, cb) {
   call('el_cohort_report', Object.assign({ p_cohort: id }, PER()), function (e, d) { if (!d || d.status !== 'ok') return cb(null); topics(id, null, function (t) {
-    call('el_assoc_topics', Object.assign({ p_cohort: id }, PER()), function (e2, ad) { t.assoc = ad && ad.status === 'ok' ? ad.rows : []; cb(cohortParts(d, t, internal)); }); }); });
+    call('el_assoc_topics', Object.assign({ p_cohort: id }, PER()), function (e2, ad) { t.assoc = ad && ad.status === 'ok' ? ad.rows : []; var r = null; try { r = cohortParts(d, t, internal); } catch (x) { if (window.console) console.error(x); } cb(r); }); }); });
 }
 function fetchPerson(id, cb) {
-  call('el_learner_report', { p_id: id }, function (e, d) { if (!d || d.status !== 'ok') return cb(null); topics(null, id, function (t) { cb(learnerParts(d, t)); }); });
+  call('el_learner_report', { p_id: id }, function (e, d) { if (!d || d.status !== 'ok') return cb(null); topics(null, id, function (t) { var r = null; try { r = learnerParts(d, t); } catch (x) { if (window.console) console.error(x); } cb(r); }); });
 }
 /* Generate one document from any mix of cohorts and individuals. */
+function overlay() {
+  var d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column';
+  d.innerHTML = '<div style="padding:8px 14px;background:#0d1b2e;color:#fff;display:flex;gap:10px;align-items:center;font:14px sans-serif"><b style="flex:1">Report</b><button id="ov-x" style="padding:7px 14px;border:0;border-radius:8px;cursor:pointer">Close</button></div><iframe id="ov-f" style="flex:1;border:0;width:100%"></iframe>';
+  document.body.appendChild(d);
+  var f = d.querySelector('#ov-f');
+  d.querySelector('#ov-x').onclick = function () { d.parentNode.removeChild(d); };
+  return { document: { open: function () { f.contentDocument.open(); }, write: function (h) { f.contentDocument.write(h); }, close: function () { f.contentDocument.close(); } }, close: function () { d.parentNode && d.parentNode.removeChild(d); } };
+}
 function generate(cohortIds, personIds, internal) {
-  var w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site to open the report', 'error');
+  var w = window.open('', '_blank'); if (!w) { w = overlay(); }
   var total = cohortIds.length + personIds.length, done = 0, parts = [], jobs = cohortIds.map(function (id) { return function (cb) { fetchCohort(id, internal, cb); }; }).concat(personIds.map(function (id) { return function (cb) { fetchPerson(id, cb); }; }));
   var say = function () { try { w.document.open(); w.document.write('<p style="font-family:sans-serif;padding:24px">Preparing your report\u2026 ' + done + ' of ' + total + '</p>'); w.document.close(); } catch (x) {} };
+  var bad = function (m) { try { w.document.open(); w.document.write('<p style="font-family:sans-serif;padding:24px;color:#b91c1c">' + m + '</p>'); w.document.close(); } catch (x) {} toast(m, 'error'); };
   say();
   logoData(function () { (function next(i) {
     if (i >= jobs.length) {
-      parts = parts.filter(Boolean); if (!parts.length) { try { w.close(); } catch (x) {} return toast('Could not build the report', 'error'); }
-      w.document.open(); w.document.write(parts.length === 1 ? single(parts[0]) : multi(parts, personIds.length, internal)); w.document.close(); return;
+      parts = parts.filter(Boolean); if (!parts.length) return bad('Could not build the report. Please refresh the page (Cmd+Shift+R) and try again.');
+      try { w.document.open(); w.document.write(parts.length === 1 ? single(parts[0]) : multi(parts, personIds.length, internal)); w.document.close(); } catch (x) { bad('Could not draw the report: ' + (x && x.message)); }
+      return;
     }
-    jobs[i](function (p) { parts.push(p); done++; say(); next(i + 1); });
+    var finished = false, fin = function (p) { if (finished) return; finished = true; parts.push(p); done++; say(); next(i + 1); };
+    try { jobs[i](fin); } catch (x) { fin(null); }
   })(0); });
 }
 function creport(id, internal) { var I = window.IGIEL; generate([id || (I && I.currentCohort && I.currentCohort())], [], !!internal); }
 function lreport(id) { generate([], [id], false); }
 
 /* ---------------- Report builder: tick cohorts (grouped by client) and add individuals ---------------- */
-var B = { cohorts: [], selC: {}, selP: {}, open: false, q: '' };
+var B = { cohorts: [], selC: {}, selP: {}, open: false, q: '', mk: '' };
+var MK = { US: 'United States', BE: 'Belgium', CN: 'China', HK: 'Hong Kong', AE: 'UAE', ME: 'Middle East', OTHER: 'Other' };
+function vis() { var q = B.q.toLowerCase(); return B.cohorts.filter(function (c) { return (!B.mk || c.market === B.mk) && (!q || (c.name + ' ' + c.client).toLowerCase().indexOf(q) >= 0); }); }
 function builder(cohorts, mountId) {
   B.cohorts = cohorts || []; B.mount = document.getElementById(mountId || 'el-builder'); if (!B.mount) return;
-  B.selC = {}; B.selP = {}; B.open = false; B.q = ''; drawB();
+  B.selC = {}; B.selP = {}; B.open = false; B.q = ''; B.mk = ''; drawB();
   if (!B.bound) { B.bound = true; document.addEventListener('click', function (e) { if (B.open && !e.target.closest('#rb-wrap')) { B.open = false; var p = document.getElementById('rb-panel'); if (p) p.style.display = 'none'; } }); }
 }
 function nSel() { return Object.keys(B.selC).filter(function (k) { return B.selC[k]; }); }
@@ -332,8 +345,8 @@ function drawB() {
 }
 function drawPanel() {
   var p = document.getElementById('rb-panel'); if (!p) return;
-  var q = B.q.toLowerCase(), by = {}; B.cohorts.forEach(function (c) { if (!q || (c.name + ' ' + c.client).toLowerCase().indexOf(q) >= 0) (by[c.client] = by[c.client] || []).push(c); });
-  var h = '<input placeholder="Filter cohorts" value="' + esc(B.q) + '" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;width:100%;margin-bottom:6px" oninput="IGIReports.filt(this.value)"><div style="font-size:12px;margin-bottom:6px"><a href="#" onclick="IGIReports.all(true);return false">Select all</a> \u00b7 <a href="#" onclick="IGIReports.all(false);return false">Clear</a></div>';
+  var q = B.q.toLowerCase(), by = {}; vis().forEach(function (c) { (by[c.client] = by[c.client] || []).push(c); });
+  var h = '<input placeholder="Filter cohorts" value="' + esc(B.q) + '" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;width:100%;margin-bottom:6px" oninput="IGIReports.filt(this.value)"><select onchange="IGIReports.mk(this.value)" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;width:100%;margin-bottom:6px"><option value="">All countries</option>' + (function () { var u = {}; B.cohorts.forEach(function (c) { u[c.market] = 1; }); return Object.keys(u).sort().map(function (x) { return '<option value="' + x + '"' + (x === B.mk ? ' selected' : '') + '>' + (MK[x] || x) + '</option>'; }).join(''); })() + '</select><div style="font-size:12px;margin-bottom:6px"><a href="#" onclick="IGIReports.all(true);return false">Select all shown</a> \u00b7 <a href="#" onclick="IGIReports.all(false);return false">Clear</a></div>';
   Object.keys(by).sort().forEach(function (cl) {
     var ids = by[cl].map(function (c) { return c.id; }), allOn = ids.every(function (i) { return B.selC[i]; });
     h += '<label style="display:block;margin-top:6px;font-weight:700;font-size:13px"><input type="checkbox" ' + (allOn ? 'checked' : '') + ' onchange="IGIReports.client(\'' + esc(cl).replace(/'/g, '\\\'') + '\',this.checked)"> ' + esc(cl) + '</label>' +
@@ -345,9 +358,10 @@ function drawPanel() {
 window.IGIReports = {
   toggle: function () { B.open = !B.open; document.getElementById('rb-panel').style.display = B.open ? 'block' : 'none'; if (B.open) drawPanel(); },
   tick: function (id, on) { B.selC[id] = !!on; var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
-  client: function (cl, on) { B.cohorts.forEach(function (c) { if (c.client === cl) B.selC[c.id] = !!on; }); var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
-  all: function (on) { B.cohorts.forEach(function (c) { B.selC[c.id] = !!on; }); var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
+  client: function (cl, on) { vis().forEach(function (c) { if (c.client === cl) B.selC[c.id] = !!on; }); var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
+  all: function (on) { vis().forEach(function (c) { B.selC[c.id] = !!on; }); var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
   filt: function (v) { B.q = v; drawPanel(); },
+  mk: function (v) { B.mk = v; drawPanel(); },
   findP: function (v) {
     var el = document.getElementById('rb-res'); if (String(v).trim().length < 2) { el.innerHTML = ''; return; }
     clearTimeout(B.t); B.t = setTimeout(function () { call('el_find_person', { p_q: v }, function (e, d) {

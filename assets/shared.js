@@ -8551,7 +8551,7 @@ window.gasGet = (function () {
   function slStaffKey(name) { return 'STAFF:' + String(name || '').trim().toUpperCase(); }
   /* International eLearning (separate from Smart Learning, 2026-12-02): staff-only calls, whitelisted.
      The database checks the portal session itself (el_staff_ok), so this list is only a convenience. */
-  var EL_FNS = { el_staff_ok: 1, el_cohort_save: 1, el_cohort_access: 1, el_cohorts_list: 1, el_roster_add: 1, el_learners_page: 1, el_learner_set: 1, el_cohort_summary: 1, el_staff_list: 1, el_staff_add: 1, el_staff_remove: 1, el_review_outline: 1, el_review_set: 1, el_preview_link: 1, tp_get: 1, tp_set: 1 };
+  var EL_FNS = { el_staff_ok: 1, el_cohort_save: 1, el_dashboard: 1, el_cohort_report: 1, el_learner_report: 1, el_find_person: 1, el_cohort_access: 1, el_cohorts_list: 1, el_roster_add: 1, el_learners_page: 1, el_learner_set: 1, el_cohort_summary: 1, el_staff_list: 1, el_staff_add: 1, el_staff_remove: 1, el_review_outline: 1, el_review_set: 1, el_preview_link: 1, tp_get: 1, tp_set: 1 };
   function h_elRpc(p, cb) {
     if (!p || !EL_FNS[p.fn]) { cb(null, { status: 'error', reason: 'bad_call' }); return; }
     RPC(p.fn, p.args || {}, function (e, d) { cb(e, d); });

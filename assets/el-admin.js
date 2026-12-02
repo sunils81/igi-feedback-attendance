@@ -113,6 +113,7 @@ function rows() {
 }
 
 /* ---------------- Dashboard ---------------- */
+window.IGIPeriod = window.IGIPeriod || { from: '', to: '', mode: 'enrolled' };
 var PCT = function (a, b) { return b ? Math.round(100 * a / b) : 0; };
 var DT = function (x) { return x ? new Date(x).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
 function dash() {
@@ -123,12 +124,17 @@ function dash() {
 }
 function drawDash(cid) {
   S.dashCohort = cid;
-  call('el_dashboard', { p_cohort: cid || null }, function (e, d) {
+  call('el_dashboard', { p_cohort: cid || null, p_from: IGIPeriod.from || null, p_to: IGIPeriod.to || null, p_mode: IGIPeriod.mode || 'enrolled' }, function (e, d) {
     if (e || !d || d.status !== 'ok') { S.mount.innerHTML = '<div class="sub">Could not load the dashboard.</div>'; return; }
     var T = d.tiles, tile = function (n, l, c) { return '<div style="flex:1;min-width:120px;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#fff"><div style="font-size:26px;font-weight:800;color:' + (c || '#0d1b2e') + '">' + (n == null ? '—' : n) + '</div><div style="font-size:11.5px;color:#64748b;text-transform:uppercase;letter-spacing:.05em">' + l + '</div></div>'; };
     var h = '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><select onchange="IGIEL.dashFor(this.value)" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px"><option value="">All cohorts</option>' +
-      S.cohorts.map(function (c) { return '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' +
-      '<input id="el-find" placeholder="Find a person: name, email or ID" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:260px;flex:1" onkeydown="if(event.key===\'Enter\')IGIEL.find()"><button style="' + BTN + '" onclick="IGIEL.find()">Find</button></div><div id="el-found"></div>';
+      (function () { var g = {}; S.cohorts.forEach(function (c) { (g[c.client] = g[c.client] || []).push(c); }); return Object.keys(g).sort().map(function (cl) { return '<optgroup label="' + esc(cl) + '">' + g[cl].map(function (c) { return '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</optgroup>'; }).join(''); })() + '</select>' +
+      '<input id="el-find" placeholder="Find a person: name, email or ID" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:260px;flex:1" onkeydown="if(event.key===\'Enter\')IGIEL.find()"><button style="' + BTN + '" onclick="IGIEL.find()">Find</button></div><div id="el-found"></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#fff"><b style="font-size:13px">📅 Period</b>' +
+      '<select onchange="IGIEL.period(\'mode\',this.value)" style="padding:7px;border:1px solid #cbd5e1;border-radius:8px"><option value="enrolled"' + (IGIPeriod.mode === 'enrolled' ? ' selected' : '') + '>Enrolled between</option><option value="active"' + (IGIPeriod.mode === 'active' ? ' selected' : '') + '>Active between</option></select>' +
+      '<input type="date" value="' + esc(IGIPeriod.from) + '" onchange="IGIEL.period(\'from\',this.value)" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px"> <span style="color:#64748b">to</span> <input type="date" value="' + esc(IGIPeriod.to) + '" onchange="IGIEL.period(\'to\',this.value)" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px">' +
+      '<button style="' + BTN2 + '" onclick="IGIEL.period(\'quick\',\'this\')">This month</button><button style="' + BTN2 + '" onclick="IGIEL.period(\'quick\',\'last\')">Last month</button><button style="' + BTN2 + '" onclick="IGIEL.period(\'quick\',\'all\')">All time</button>' +
+      '<span style="font-size:12px;color:#64748b">' + (IGIPeriod.from || IGIPeriod.to ? 'Showing ' + (IGIPeriod.mode === 'active' ? 'associates active' : 'associates enrolled') + ' in this period. Applies to the Dashboard and cohort reports.' : 'Showing all time.') + '</span></div><div id="el-builder"></div>';
     h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">' + tile(T.cohorts, 'Active cohorts') + tile(T.learners, 'Learners') + tile(T.started, 'Started') + tile(T.completed, 'Completed', '#1a8f5a') + tile(T.avg_pct == null ? null : T.avg_pct + '%', 'Average best score') + tile(T.active_7d, 'Active last 7 days') + tile(T.never_opened, 'Never signed in', T.never_opened ? '#b45309' : '#0d1b2e') + '</div>';
     h += '<h4 style="margin:6px 0">Progress by cohort</h4><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><tr>' + ['Cohort', 'People', 'Progress', 'Completed', 'Avg score', 'Last activity', ''].map(function (x) { return '<th style="' + TH + '">' + x + '</th>'; }).join('') + '</tr>';
     d.cohorts.forEach(function (c) {
@@ -155,6 +161,7 @@ function drawDash(cid) {
     h += '<h4 style="margin:18px 0 6px">Started but quiet for a week or more</h4>';
     h += d.stale.length ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">' + d.stale.map(function (p) { return '<tr><td style="' + TD + '"><b>' + esc(p.name) + '</b></td><td style="' + TD + '">' + esc(p.cohort) + '</td><td style="' + TD + '">' + (p.last_seen ? 'Last seen ' + DT(p.last_seen) : 'Never signed in') + '</td><td style="' + TD + '"><button style="' + BTN2 + '" onclick="IGIEL.lreport(\'' + p.id + '\')">Report</button></td></tr>'; }).join('') + '</table></div>' : '<div class="sub">Nobody. Everyone who started has been active recently.</div>';
     S.mount.innerHTML = h;
+    if (window.IGIEL && IGIEL.builder) IGIEL.builder(S.cohorts, 'el-builder');
   });
 }
 function find() {
@@ -169,91 +176,13 @@ function find() {
 }
 function openId(id) { S.openAfter = id; S.tab = 'cohorts'; showTab('cohorts'); }
 
-/* ---------------- Printable reports (open in a new tab; Print or Save as PDF) ---------------- */
-var RCSS = '*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1b2433;background:#fff}.pg{max-width:900px;margin:0 auto;padding:0 28px 40px}' +
-  '.hd{background:#0f2a52;color:#fff;padding:22px 28px;display:flex;align-items:center;gap:18px}.hd img{height:44px}.hd .t{font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}.hd h1{margin:2px 0 0;font-size:24px}' +
-  '.meta{margin:16px 0;color:#475569;font-size:13px}h2{font-size:16px;margin:26px 0 8px;color:#0f2a52;border-bottom:2px solid #c9a24a;padding-bottom:4px}.k{display:flex;gap:10px;flex-wrap:wrap}.k div{flex:1;min-width:120px;border:1px solid #e4dfd2;border-radius:10px;padding:10px 12px;background:#faf7f0}.k b{display:block;font-size:24px;color:#0f2a52}.k span{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#6b7686}' +
-  'table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#6b7686;border-bottom:1.5px solid #cbd5e1;padding:6px 8px}td{padding:6px 8px;border-bottom:1px solid #eef2f7;vertical-align:top}tr{page-break-inside:avoid}' +
-  '.bar{height:12px;background:#ece8dc;border-radius:6px;overflow:hidden;display:flex}.bar i{display:block;height:100%}.g{background:#1a8f5a}.y{background:#c9a24a}.ok{color:#1a8f5a;font-weight:700}.bad{color:#c0392b;font-weight:700}.mut{color:#6b7686}.pill{display:inline-block;border-radius:20px;padding:1px 9px;font-size:11.5px;font-weight:700;background:#eef2f8;color:#0f2a52}.pill.ok{background:#e3f5ec;color:#1a8f5a}.pill.gold{background:#fbf1d6;color:#8a6b14}' +
-  '.dist{display:flex;align-items:flex-end;gap:6px;height:70px;margin:6px 0 2px}.dist div{flex:1;text-align:center;font-size:11px}.dist i{display:block;background:#0f2a52;border-radius:3px 3px 0 0;margin-bottom:3px}.ft{margin-top:30px;font-size:11px;color:#6b7686;border-top:1px solid #e4dfd2;padding-top:8px}.np{position:fixed;right:16px;top:12px}.np button{background:#c9a24a;color:#1b1500;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer}@media print{.np{display:none}.hd{-webkit-print-color-adjust:exact;print-color-adjust:exact}.k div,.bar i,.dist i,.pill,.g,.y{-webkit-print-color-adjust:exact;print-color-adjust:exact}h2{page-break-after:avoid}}';
-function repDoc(title, inner) {
-  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + RCSS + '</style></head><body><div class="np"><button onclick="window.print()">Print / Save as PDF</button></div>' +
-    '<div class="hd"><img src="' + location.origin + '/assets/igi-school-of-gemology-white-logo.svg" alt="IGI" onerror="this.style.display=\'none\'"><div><div class="t">IGI eLearning · Report</div><h1>' + esc(title) + '</h1></div></div><div class="pg">' + inner +
-    '<div class="ft">International Gemological Institute · Generated ' + new Date().toLocaleString('en-GB') + '. Scores are each learner’s best result per lesson.</div></div></body></html>';
-}
-function writeWin(w, html) { w.document.open(); w.document.write(html); w.document.close(); }
-function kpi(n, l) { return '<div><b>' + n + '</b><span>' + l + '</span></div>'; }
-function lessonCell(p, sections) {
-  if (!p) return '<span class="mut">—</span>';
-  var best = p.best_total ? PCT(p.best_score, p.best_total) : null;
-  if (p.grade === 'pass100') return '<span class="pill gold">100% · Passed</span>';
-  if (p.grade === 'pass') return '<span class="pill ok">' + best + '% · Passed</span>';
-  if (p.attempts > 0) return '<span class="bad">Best ' + best + '%</span> <span class="mut">(' + p.attempts + ' ' + (p.attempts === 1 ? 'try' : 'tries') + ')</span>';
-  if (p.unlocked > sections) return '<span class="mut">Ready for quiz</span>';
-  return '<span class="mut">Video ' + p.unlocked + ' of ' + sections + '</span>';
-}
-function learnerStatus(l, courses) {
-  var by = {}; (l.progress || []).forEach(function (p) { by[p.course] = p; });
-  if (!(l.progress || []).length) return 'Not started';
-  return courses.every(function (k) { return by[k.course] && by[k.course].grade; }) ? 'Completed' : 'In progress';
-}
-function cohortReportHTML(d, internal) {
-  var c = d.cohort, co = d.courses, L = d.learners, st = L.map(function (l) { return learnerStatus(l, co); });
-  var n = L.length, done = st.filter(function (x) { return x === 'Completed'; }).length, prog = st.filter(function (x) { return x === 'In progress'; }).length, none = n - done - prog;
-  var allBest = []; L.forEach(function (l) { (l.progress || []).forEach(function (p) { if (p.best_total) allBest.push(PCT(p.best_score, p.best_total)); }); });
-  var avg = allBest.length ? Math.round(allBest.reduce(function (a, b) { return a + b; }, 0) / allBest.length) : null;
-  var h = '<div class="meta"><b>' + esc(c.client) + '</b> · ' + esc(c.name) + ' · ' + esc(c.market) + (c.starts_on ? ' · ' + DT(c.starts_on) + ' to ' + (c.ends_on ? DT(c.ends_on) : 'open') : '') + ' · pass mark ' + c.pass_pct + '%</div>';
-  h += '<div class="k">' + kpi(n, 'Enrolled') + kpi(n - none, 'Started') + kpi(done, 'Completed all lessons') + kpi(PCT(done, n) + '%', 'Completion rate') + kpi(avg == null ? '—' : avg + '%', 'Average best score') + '</div>';
-  h += '<div class="bar" style="margin-top:12px"><i class="g" style="width:' + PCT(done, n) + '%"></i><i class="y" style="width:' + PCT(prog, n) + '%"></i></div><div class="mut" style="font-size:12px;margin-top:3px">' + done + ' completed · ' + prog + ' in progress · ' + none + ' not started</div>';
-  h += '<h2>Results by lesson</h2><table><tr><th>Lesson</th><th>Started</th><th>Passed</th><th>With 100%</th><th>Average best score</th><th>Average quiz tries</th></tr>' +
-    co.map(function (k) { return '<tr><td><b>' + esc(k.title) + '</b></td><td>' + k.started + ' of ' + k.enrolled + '</td><td>' + k.passed + ' (' + PCT(k.passed, k.enrolled) + '%)</td><td>' + k.pass100 + '</td><td>' + (k.avg_pct == null ? '—' : k.avg_pct + '%') + '</td><td>' + (k.avg_attempts == null ? '—' : k.avg_attempts) + '</td></tr>'; }).join('') + '</table>';
-  var labels = ['<50', '50–69', '70–79', '80–89', '90–99', '100'];
-  co.forEach(function (k) {
-    if (!k.dist || !k.dist.reduce(function (a, b) { return a + b; }, 0)) return;
-    var mx = Math.max.apply(null, k.dist);
-    h += '<div style="margin-top:14px;page-break-inside:avoid"><b style="font-size:13px">' + esc(k.title) + ': spread of best quiz scores (%)</b><div class="dist">' + k.dist.map(function (v) { return '<div><i style="height:' + Math.round(54 * v / mx) + 'px"></i>' + v + '</div>'; }).join('') + '</div><div class="dist" style="height:auto;margin:0">' + labels.map(function (x) { return '<div class="mut">' + x + '</div>'; }).join('') + '</div></div>';
-  });
-  h += '<h2>Learners</h2><table><tr><th>Name</th><th>Email / ID</th><th>Status</th>' + co.map(function (k) { return '<th>' + esc(k.course) + '</th>'; }).join('') + '</tr>' +
-    L.map(function (l, i) {
-      var by = {}; (l.progress || []).forEach(function (p) { by[p.course] = p; });
-      return '<tr><td><b>' + esc(l.name) + '</b></td><td>' + esc(l.email) + (l.emp_id ? '<br><span class="mut">' + esc(l.emp_id) + '</span>' : '') + '</td><td>' + st[i] + '</td>' + co.map(function (k) { return '<td>' + lessonCell(by[k.course], k.sections) + '</td>'; }).join('') + '</tr>';
-    }).join('') + '</table>';
-  if (internal) {
-    var fu = L.filter(function (l, i) { return st[i] !== 'Completed'; });
-    h += '<h2>Needs follow-up (internal)</h2>' + (fu.length ? '<table><tr><th>Name</th><th>Status</th><th>Last seen</th></tr>' + fu.map(function (l) { return '<tr><td>' + esc(l.name) + '</td><td>' + learnerStatus(l, co) + '</td><td>' + (l.last_seen ? DT(l.last_seen) : 'Never signed in') + '</td></tr>'; }).join('') + '</table>' : '<div class="mut">Everyone has completed.</div>');
-    h += '<h2>Questions answered wrongly most often (internal)</h2>' + (d.hard.length ? '<table><tr><th>Lesson</th><th>Where</th><th>Question</th><th>Wrong</th></tr>' + d.hard.map(function (q) { return '<tr><td>' + esc(q.course) + '</td><td>' + (q.kind === 'cfu' ? 'CFU after video ' + q.sec : 'Quiz') + '</td><td>' + esc(q.question) + '</td><td class="bad">' + q.wrong_pct + '% of ' + q.answers + '</td></tr>'; }).join('') + '</table>' : '<div class="mut">Not enough answers yet.</div>');
-  }
-  return repDoc((internal ? 'Cohort report (internal): ' : 'Cohort report: ') + c.name, h);
-}
-function creport(id, internal) {
-  var w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site to open the report', 'error');
-  w.document.write('<p style="font-family:sans-serif;padding:20px">Preparing report…</p>');
-  call('el_cohort_report', { p_cohort: id || (S.cur && S.cur.id) }, function (e, d) {
-    if (!d || d.status !== 'ok') { w.close(); return toast('Could not build the report', 'error'); }
-    writeWin(w, cohortReportHTML(d, !!internal));
-  });
-}
-function learnerReportHTML(d) {
-  var p = d.person, c = d.cohort, cs = d.courses, passed = cs.filter(function (k) { return k.grade; }).length;
-  var h = '<div class="meta"><b>' + esc(p.name) + '</b> · ' + esc(p.email) + (p.emp_id ? ' · ID ' + esc(p.emp_id) : '') + '<br>' + esc(c.client) + ' · ' + esc(c.name) + ' · ' + esc(c.market) + '<br>Added ' + DT(p.added) + ' · Last seen ' + (p.last_seen ? DT(p.last_seen) : 'never') + (p.status !== 'Active' ? ' · <b>access paused</b>' : '') + '</div>';
-  h += '<div class="k">' + kpi(passed + ' of ' + cs.length, 'Lessons passed') + kpi(cs.filter(function (k) { return k.grade === 'pass100'; }).length, 'Passed with 100%') + kpi(cs.reduce(function (a, k) { return a + k.attempts; }, 0), 'Quiz attempts') + '</div>';
-  cs.forEach(function (k) {
-    var pr = { unlocked: k.unlocked, attempts: k.attempts, best_score: k.best_score, best_total: k.best_total, grade: k.grade };
-    h += '<h2>' + esc(k.title) + ' &nbsp; ' + (k.started || k.attempts ? lessonCell(pr, k.sections) : '<span class="mut">Not started</span>') + '</h2>';
-    h += '<table><tr><th>Video</th>' + k.cfu.map(function (c2) { return '<th style="text-align:center">' + c2.sec + '</th>'; }).join('') + '</tr><tr><td>Check for Understanding</td>' +
-      k.cfu.map(function (c2) { return '<td style="text-align:center">' + (c2.cleared ? (c2.wrong ? '<span class="ok">✓</span><br><span class="mut">' + (c2.wrong + 1) + ' tries</span>' : '<span class="ok">✓</span><br><span class="mut">1st try</span>') : (c2.tries ? '<span class="bad">' + c2.tries + ' tries</span>' : '<span class="mut">—</span>')) + '</td>'; }).join('') + '</tr></table>';
-    if (k.quiz.length) h += '<table style="margin-top:8px"><tr><th>Quiz attempt</th><th>Date</th><th>Score</th><th>Result</th></tr>' + k.quiz.map(function (q, i) { var pc = PCT(q.score, q.total); return '<tr><td>' + (i + 1) + '</td><td>' + DT(q.at) + '</td><td>' + q.score + ' / ' + q.total + ' (' + pc + '%)</td><td>' + (q.passed ? '<span class="ok">' + (pc >= 100 ? 'Passed with 100%' : 'Passed') + '</span>' : '<span class="bad">Below pass mark</span>') + '</td></tr>'; }).join('') + '</table>';
-    if (k.passed_at) h += '<div class="mut" style="margin-top:6px">Passed on ' + DT(k.passed_at) + '</div>';
-  });
-  return repDoc('Learner report: ' + p.name, h);
-}
-function lreport(id) {
-  var w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site to open the report', 'error');
-  w.document.write('<p style="font-family:sans-serif;padding:20px">Preparing report…</p>');
-  call('el_learner_report', { p_id: id }, function (e, d) {
-    if (!d || d.status !== 'ok') { w.close(); return toast('Could not build the report', 'error'); }
-    writeWin(w, learnerReportHTML(d));
-  });
+function period(k, v) {
+  var P = window.IGIPeriod, iso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, n = new Date();
+  if (k === 'quick') {
+    if (v === 'all') { P.from = ''; P.to = ''; }
+    else { var m = v === 'last' ? n.getMonth() - 1 : n.getMonth(); P.from = iso(new Date(n.getFullYear(), m, 1)); P.to = iso(new Date(n.getFullYear(), m + 1, 0)); }
+  } else P[k] = v;
+  drawDash(S.dashCohort || '');
 }
 function dashFor(v) { drawDash(v); }
 
@@ -270,7 +199,10 @@ function guide() {
     '<h4 style="' + H + '">Giving access to one individual student</h4><div style="' + P + '">A single student, not part of a company batch, still needs a cohort to sit in. The simplest way:</div><ol style="' + L + '"><li>Create one standing cohort for individuals, once. Name it something neutral such as <i>Individual learners</i>, set the client to <i>Individual</i>, choose their market, tick the lessons they should get, and set a common password.</li><li>For each new student, open that cohort and use <b>Add one person</b>: full name, the email they will sign in with, and an employee or student ID if there is one.</li><li>Send them the message in step 4 (cohort name and common password). They create their own password on first sign-in.</li></ol><div style="' + P + '">If different students need different lessons, or different pass marks, make a separate cohort for each group. To stop a student’s access later, use <b>Pause access</b> on their row.</div>' +
     '<h4 style="' + H + '">4. Tell people how to sign in</h4><div style="' + P + '">Everyone uses the same page: <b>' + esc(url) + '</b>. Copy this message, fill in the cohort name and common password, and send it.</div>' +
     '<textarea readonly rows="11" style="width:100%;margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:13px/1.5 inherit;font-family:inherit">' + esc(msg) + '</textarea><button style="' + BTN2 + '" onclick="navigator.clipboard.writeText(window.IGIEL_msg);IGIEL.flash(\'Message copied\')">Copy message</button>' +
-    '<h4 style="' + H + '">5. Follow progress, dashboard and reports</h4><ul style="' + L + '"><li><b>Dashboard</b> (the first button) shows every cohort at a glance: who has started and finished, average scores, where learners drop off in each lesson, the questions answered wrongly most often, and people who have gone quiet. Use the drop-down to look at one cohort.</li><li><b>Find a person</b> (top of the Dashboard) searches all cohorts by name, email or ID.</li><li><b>Cohort report:</b> press <b>Report</b> beside a cohort on the Dashboard, or <b>Client report</b> / <b>Internal report</b> inside a cohort. It opens a clean page; press <b>Print / Save as PDF</b>. The <i>Client report</i> has results only, so it is safe to send to the client. The <i>Internal report</i> adds follow-up names and the hard questions.</li><li><b>Individual report:</b> press <b>Report</b> on a person’s row. It shows each lesson, how many tries every CFU took, and every quiz attempt with date and score.</li><li><b>Download results (CSV)</b> gives one row per person for the whole cohort.</li></ul>' +
+    '<h4 style="' + H + '">5. Follow progress, dashboard and reports</h4><ul style="' + L + '"><li><b>Dashboard</b> (the first button) shows every cohort at a glance: who has started and finished, average scores, where learners drop off in each lesson, the questions answered wrongly most often, and people who have gone quiet. The cohort drop-down is grouped by client.</li><li><b>Find a person</b> searches all cohorts by name, email or ID.</li><li><b>Build a report</b> (on the Dashboard): open the <b>Cohorts</b> drop-down and tick one cohort, several cohorts, or a whole client with one tick. You can also search and add individuals. Then press <b>Create client report</b> or <b>Create internal report</b>. Everything you ticked comes out as one document.</li><li><b>Period (date filter):</b> at the top of the Dashboard, choose <b>Enrolled between</b> (people who joined in those dates) or <b>Active between</b> (people who last used the portal in those dates), pick the dates or press <b>This month</b> / <b>Last month</b> / <b>All time</b>. It applies to the Dashboard and to cohort reports, and the period is printed on the report.</li><li>Press <b>Print / Save as PDF</b> on the report; colours and layout are kept. The file name already carries the client and cohort, or the learner\u2019s name, and the IGI logo is on every report.</li><li>The <b>client report</b> shows results only, so it is safe to send to the client. The <b>internal report</b> adds follow-up names and the hard questions.</li><li>Quick routes: <b>Report</b> beside a cohort (Dashboard) or <b>Client / Internal report</b> inside a cohort, and <b>Report</b> on a person’s row for an individual report.</li><li><b>Download results (CSV)</b> gives one row per person for the whole cohort.</li></ul>' +
+    '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin:10px 0;background:#f8fafc"><b>What a cohort report contains</b><ol style="' + L + '"><li><b>Summary:</b> enrolled, started, completed, completion rate, average best score and the share who passed the quiz first time, with a progress donut.</li><li><b>Plain-English findings:</b> the strongest and weakest lesson, which of the 4Cs to reinforce, and the topic learners found hardest.</li><li><b>Associate performance bands:</b> how many associates are Excellent (90%+), Strong (80 to 89%), Developing (70 to 79%), Need support (below 70%) or not yet assessed, plus how many score 80% or above.</li><li><b>Top performers:</b> the ten best associates with average score, lessons passed and their strongest area.</li><li><b>Performance by lesson:</b> a bar for each lesson against the pass mark, and a radar chart of Carat, Color, Clarity and Cut.</li><li><b>Strengths and areas to reinforce:</b> a colour map of every lesson and section (green strong, amber developing, red needs attention), with the weakest and strongest topics listed.</li><li><b>Associates who need support:</b> who is below 70% and what they should work on.</li><li><b>Suggestions:</b> refresher topics, coaching and nudges, written for you automatically.</li><li><b>Results by lesson,</b> score spread, an <b>associate scorecard</b> (average, band, strongest and weakest topic for every person) and a table of each person\u2019s result in every lesson.</li><li><b>Internal report only:</b> names to follow up and the questions answered wrongly most often.</li></ol><div style="' + P + '">An <b>individual report</b> shows the same for one person: profile, results by lesson, strengths and topics to revisit, how many tries each CFU took, every quiz attempt and a suggested next step.</div></div>' +
+    '<div style="border:1px solid #fde68a;border-radius:12px;padding:12px 16px;margin:10px 0;background:#fffbeb"><b>Data privacy notice (US requirement)</b><div style="' + P + '">Before an associate sees anything, a <b>Your data and privacy</b> window opens on their link and sign-in page. It explains what is collected (name, email, company, progress, scores, dates), why, who can see it (IGI and the associate\u2019s employer, never sold), how long it is kept and their rights to see, correct or delete it. They must tick <b>I have read this notice and I agree</b> before the <b>Continue</b> button works. It is remembered on that device, so it is not shown every visit. You do not need to do anything. If an associate asks to see or delete their information, pass the request to Sunil at IGI. Please ask IGI\u2019s legal contact to confirm the wording and add the privacy policy link.</div></div>' +
+    '<h4 style="' + H + '">Keeping each client’s reports separate (Swarovski, Macy’s, Grown Brilliance and others)</h4><div style="' + P + '">Every cohort belongs to one <b>client</b>, so a client’s people and results never mix with another’s. With 1,000 learners a month, work like this:</div><ol style="' + L + '"><li><b>One cohort per client per intake.</b> For example <i>Batch Jan 2027</i> under the client Swarovski, and another under Macy’s. A cohort has no limit on people, so 700 in one batch is fine. A new month can also mean a new cohort. Alternatively keep one cohort and use the <b>Period</b> filter (Enrolled between, This month or Last month) to report on a single month.</li><li><b>Use the same spelling for a client every time</b> (always “Swarovski”, never “Swarovski Ltd” once). The drop-downs and the report builder group by this name.</li><li><b>Client report for one client:</b> in <b>Build a report</b>, tick the client’s name to select all of its cohorts (or just the month you want), then press <b>Create client report</b>. The report holds only that client’s learners, so it can be sent to them.</li><li><b>Internal view across clients:</b> tick several clients and press <b>Create internal report</b>. It opens with a comparison of every cohort, then one section per cohort. If you press <i>Create client report</i> with more than one client ticked, the portal warns you first, so one client’s results are never sent to another by mistake.</li><li><b>Dashboard:</b> use the cohort drop-down (grouped by client) to see a single client’s progress, or leave it on “All cohorts” for the overall picture.</li><li><b>Individuals:</b> find the person by name or email and add them to the report, or press <b>Report</b> on their row. This works across clients.</li><li><b>Sign-in stays separate too:</b> each cohort has its own password and its own name in the sign-in list, so learners only ever see and join their own cohort. Give cohorts neutral names so the public list does not reveal client names.</li></ol>' +
     '<h4 style="' + H + '">6. Looking after one person (the “More…” menu)</h4><ul style="' + L + '"><li><b>Reset their password:</b> they forgot it. They sign in again with the cohort’s common password and create a new one.</li><li><b>Unlock sign-in:</b> they were locked out (5 wrong tries lock the account for 15 minutes).</li><li><b>Pause access / Restore access:</b> switch a person off or on without losing progress.</li><li><b>New link:</b> creates a personal link as a backup way in, and copies it.</li><li><b>Reset progress</b> starts them again from the beginning. <b>Remove</b> deletes them and their progress.</li></ul>' +
     '<h4 style="' + H + '">7. Change the common password or close a cohort</h4><div style="' + P + '">Open the cohort, press <b>Edit</b>, type a new common password (leave it blank to keep the old one) or change the status to Closed. People who already created their own password are not affected by a new common password.</div>' +
     '<h4 style="' + H + '">8. Check the content</h4><div style="' + P + '"><b>Review content</b> lets you watch every video, read every CFU and quiz question with its correct answer, walk through the course as a learner, and confirm each lesson. Nothing there is recorded against any learner.</div>' +
@@ -458,7 +390,7 @@ function rmStaff(n) { if (!confirm('Remove ' + n + ' as co-admin?')) return; cal
 window.IGIEL = {
   tab: showTab, review: review, signoff: signoff, preview: preview, watch: watch, addStaff: addStaff, rmStaff: rmStaff,
   mount: mount, form: form, save: save, open: open, back: function () { list(); },
-  addRoster: addRoster, template: template, creport: creport, lreport: lreport, find: find, openId: openId, dashFor: dashFor, flash: flash, addOne: addOne, exportLinks: exportLinks, exportResults: exportResults, act: act,
+  addRoster: addRoster, template: template, currentCohort: function () { return S.cur && S.cur.id; }, find: find, openId: openId, dashFor: dashFor, period: period, flash: flash, addOne: addOne, exportLinks: exportLinks, exportResults: exportResults, act: act,
   search: function () { S.q = document.getElementById('el-q').value.trim(); S.page = 0; rows(); },
   go: function (n) { S.page = Math.max(0, S.page + n); rows(); },
   copy: function (b) { var u = link(b.getAttribute('data-t')); try { navigator.clipboard.writeText(u); toast('Link copied'); } catch (x) { prompt('Copy this link', u); } }

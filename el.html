@@ -30,6 +30,11 @@ ul.b{margin:12px 0 0;padding-left:20px;line-height:1.55}
 .big{font-size:46px;font-weight:800;color:var(--navy);margin:4px 0}.center{text-align:center}
 .err{max-width:520px;margin:80px auto;text-align:center}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
+
+#priv{position:fixed;inset:0;background:rgba(15,23,42,.72);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+#priv .box{background:#fff;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.4);color:#0f172a;font-size:14px;line-height:1.5}
+#priv h2{margin:0 0 4px;font-size:20px}#priv ul{margin:6px 0 10px;padding-left:20px}#priv .ck{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-weight:600}#priv .ck input{margin-top:3px;width:18px;height:18px}
+#priv button{width:100%}#priv button[disabled]{opacity:.45;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -100,6 +105,28 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
         if (r && (r.status === 'ok' || r.reason === 'already_set')) load(); else msg('Could not save. Please try again.');
       }).catch(function () { msg('Could not reach the server.'); });
     };
+  }
+
+
+  /* Data privacy notice (notice at collection). Shown before anything else; acceptance is remembered on this device. */
+  var PRIV_V = '2026-12';
+  function privOK() { try { return localStorage.getItem('igi_el_priv') === PRIV_V; } catch (e) { return false; } }
+  function privacy(next) {
+    if (privOK()) return next();
+    var d = document.createElement('div'); d.id = 'priv';
+    d.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-labelledby="privT"><h2 id="privT">Your data and privacy</h2>' +
+      '<div class="sub" style="margin-bottom:8px">Please read this before you continue. International Gemological Institute (IGI) provides this course.</div>' +
+      '<b>What we collect</b><ul><li>Your name, work email address and the company or group you belong to</li><li>Your progress, answers to the section questions and quiz, scores and the dates and times you use the course</li><li>A sign-in password or PIN, stored only in scrambled (hashed) form</li></ul>' +
+      '<b>Why we collect it</b><ul><li>To run the course, give you access and record your results</li><li>To report progress and results to IGI and to the company that enrolled you</li></ul>' +
+      '<b>Who can see it</b><ul><li>IGI education staff and administrators, and your employer\u2019s training contacts through reports. We do not sell your personal information or share it for advertising.</li></ul>' +
+      '<b>How long we keep it</b><ul><li>For as long as needed for training records and reporting, or as your employer agreement requires, and then it is deleted.</li></ul>' +
+      '<b>Your choices</b><ul><li>You may ask to see, correct or delete your information, or ask any privacy question, by contacting your course coordinator or IGI. If you live in California or another US state with privacy laws, you have these rights and we will not treat you differently for using them.</li></ul>' +
+      '<label class="ck"><input type="checkbox" id="privC"> I have read this notice and I agree to the collection and use of my information as described.</label>' +
+      '<button id="privB" disabled>Continue</button></div>';
+    document.body.appendChild(d);
+    var c = document.getElementById('privC'), b = document.getElementById('privB');
+    c.onchange = function () { b.disabled = !c.checked; };
+    b.onclick = function () { try { localStorage.setItem('igi_el_priv', PRIV_V); } catch (e) {} d.parentNode.removeChild(d); next(); };
   }
 
   function load() {
@@ -266,7 +293,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
       }, {label: 'Question', mount: function (h) { html(head() + steps('quiz') + h); bindBack(); }});
     });
   }
-  load();
+  privacy(load);
 })();
 </script>
 </body>

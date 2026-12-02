@@ -8549,6 +8549,13 @@ window.gasGet = (function () {
      assignment of a programme to an internal team member for training. An internal grant
      is an sl_access row with student_id 'STAFF:<NAME>' and batch_code 'INTERNAL-<DG|CSG>'. */
   function slStaffKey(name) { return 'STAFF:' + String(name || '').trim().toUpperCase(); }
+  /* International eLearning (separate from Smart Learning, 2026-12-02): staff-only calls, whitelisted.
+     The database checks the portal session itself (el_staff_ok), so this list is only a convenience. */
+  var EL_FNS = { el_staff_ok: 1, el_cohort_save: 1, el_cohorts_list: 1, el_roster_add: 1, el_learners_page: 1, el_learner_set: 1, el_cohort_summary: 1 };
+  function h_elRpc(p, cb) {
+    if (!p || !EL_FNS[p.fn]) { cb(null, { status: 'error', reason: 'bad_call' }); return; }
+    RPC(p.fn, p.args || {}, function (e, d) { cb(e, d); });
+  }
   function h_getSmartLearningAdmin(p, cb) {
     GET('sl_videos', 'select=programme,module_id', function (e0, vRows) {
     var vset = {}; (vRows || []).forEach(function (r) { vset[r.programme + '|' + r.module_id] = 1; });
@@ -16049,6 +16056,7 @@ window.gasGet = (function () {
       case 'slStartQuiz':                  return h_slStartQuiz(params, cb);
       case 'slSubmitQuiz':                 return h_slSubmitQuiz(params, cb);
       case 'slMarkWatched':                return h_slMarkWatched(params, cb);
+      case 'elRpc':                        return h_elRpc(params, cb);
       case 'getSmartLearningAdmin':        return h_getSmartLearningAdmin(params, cb);
       case 'getSmartLearningLearners':     return h_getSmartLearningLearners(params, cb);
       case 'assignSmartLearningInternal':  return h_assignSmartLearningInternal(params, cb);

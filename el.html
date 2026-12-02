@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>IGI eLearning</title>
+<style>
+:root{--navy:#0f2a52;--navy2:#16386b;--gold:#c9a24a;--ivory:#faf7f0;--ink:#1b2433;--mut:#6b7686;--ok:#1a8f5a;--bad:#c0392b;--line:#e4dfd2}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--ivory);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px}
+header img{height:34px}header .t{font-weight:600;letter-spacing:.04em}header .who{margin-left:auto;font-size:13px;opacity:.85;text-align:right}
+main{max-width:920px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:24px;margin:6px 0 4px}h2{font-size:20px;margin:0 0 6px}.sub{color:var(--mut);font-size:14px;margin-bottom:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px;box-shadow:0 1px 3px rgba(15,42,82,.05)}
+.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.grow{flex:1;min-width:180px}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;background:#eef2f8;color:var(--navy)}
+.pill.ok{background:#e3f5ec;color:var(--ok)}.pill.gold{background:#fbf1d6;color:#8a6b14}
+.bar{height:8px;background:#ece8dc;border-radius:6px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--gold)}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:11px 20px;font-weight:600;background:var(--navy);color:#fff}
+button.sec{background:#fff;color:var(--navy);border:1px solid var(--navy)}button:disabled{opacity:.45;cursor:default}
+.steps{display:flex;gap:6px;margin:0 0 16px;flex-wrap:wrap}.steps span{flex:1;min-width:46px;text-align:center;font-size:12px;font-weight:700;padding:8px 4px;border-radius:8px;background:#ece8dc;color:var(--mut)}
+.steps span.done{background:var(--navy);color:#fff}.steps span.cur{background:var(--gold);color:#1b1500}
+video{width:100%;border-radius:12px;background:#000;max-height:60vh}
+ul.b{margin:12px 0 0;padding-left:20px;line-height:1.55}
+.q{font-size:18px;font-weight:600;margin:6px 0 14px;line-height:1.4}
+.opt{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:1.5px solid var(--line);margin:8px 0;padding:13px 16px;font-weight:500}
+.opt.sel{border-color:var(--navy);background:#eef2f8}.opt.bad{border-color:var(--bad);background:#fdeeec}.opt.good{border-color:var(--ok);background:#e9f7f0}
+.msg{padding:12px 14px;border-radius:10px;margin:12px 0;font-size:15px}.msg.bad{background:#fdeeec;color:var(--bad)}.msg.ok{background:#e9f7f0;color:var(--ok)}
+.big{font-size:46px;font-weight:800;color:var(--navy);margin:4px 0}.center{text-align:center}
+.err{max-width:520px;margin:80px auto;text-align:center}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header><img src="assets/igi-school-of-gemology-white-logo.svg" alt="IGI" onerror="this.style.display='none'"><span class="t">eLearning</span><span class="who" id="who"></span></header>
+<main id="app"><div class="card center">Loading…</div></main>
+<footer>International Gemological Institute · Do not share your personal link</footer>
+<script src="assets/hls.min.js"></script>
+<script>
+(function () {
+  var SB = 'https://atbexvtrcopaagcdbpqi.supabase.co', AK = 'sb_publishable_TpzxX5a3M7lnFeND8xLfhQ_YJOxOkhb';
+  var TOKEN = (new URLSearchParams(location.search).get('t') || '').trim();
+  var app = document.getElementById('app'), S = {me: null, course: null, sec: 1};
+  var hls = null;
+
+  function rpc(fn, body) {
+    return fetch(SB + '/rest/v1/rpc/' + fn, {method: 'POST', headers: {apikey: AK, Authorization: 'Bearer ' + AK, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+      .then(function (r) { return r.json(); });
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function html(h) { app.innerHTML = h; window.scrollTo(0, 0); }
+  function killVideo() { if (hls) { hls.destroy(); hls = null; } }
+  function fail(msg) { killVideo(); html('<div class="err card"><h2>' + esc(msg) + '</h2><p class="sub">Please use the personal link you were sent. If it still does not open, ask your course coordinator for a new one.</p></div>'); }
+
+  function load() {
+    if (!TOKEN) return fail('This page needs your personal link');
+    rpc('el_open', {p_token: TOKEN}).then(function (r) {
+      if (!r || r.status !== 'ok') return fail('This link is not active');
+      S.me = r; document.getElementById('who').innerHTML = esc(r.name) + '<br>' + esc(r.client);
+      if (S.course) { var c = r.courses.filter(function (x) { return x.code === S.course.code; })[0]; if (c) S.course = c; }
+      home();
+    }).catch(function () { fail('Could not reach the server. Check your connection and try again.'); });
+  }
+
+  function gradePill(c) {
+    if (c.grade === 'pass100') return '<span class="pill gold">Passed · 100%</span>';
+    if (c.grade === 'pass') return '<span class="pill ok">Passed</span>';
+    return '';
+  }
+  function home() {
+    killVideo(); S.course = null;
+    var h = '<h1>Welcome, ' + esc(S.me.name.split(' ')[0]) + '</h1><div class="sub">' + esc(S.me.client) + ' · ' + esc(S.me.cohort) + '. Watch each section, answer its short question, then take the lesson quiz (pass mark ' + S.me.pass_pct + '%).</div>';
+    S.me.courses.forEach(function (c) {
+      var done = Math.min(c.unlocked - 1, c.sections), pct = Math.round(100 * done / c.sections);
+      h += '<div class="card"><div class="row"><div class="grow"><h2>' + esc(c.title) + '</h2><div class="sub" style="margin:0">' +
+        (c.unlocked > c.sections ? (c.grade ? 'Quiz best: ' + c.best_score + '/' + c.best_total : 'Ready for the quiz') : 'Section ' + c.unlocked + ' of ' + c.sections) +
+        '</div><div class="bar"><i style="width:' + pct + '%"></i></div></div>' + gradePill(c) +
+        '<button data-c="' + esc(c.code) + '">' + (c.unlocked === 1 && !c.quiz_attempts ? 'Start' : 'Continue') + '</button></div></div>';
+    });
+    if (!S.me.courses.length) h += '<div class="card">No lessons have been assigned yet.</div>';
+    html(h);
+    [].forEach.call(app.querySelectorAll('button[data-c]'), function (b) {
+      b.onclick = function () { S.course = S.me.courses.filter(function (x) { return x.code === b.getAttribute('data-c'); })[0]; resume(); };
+    });
+  }
+  function steps(cur) {
+    var c = S.course, h = '<div class="steps">';
+    for (var i = 1; i <= c.sections; i++) h += '<span class="' + (i < c.unlocked ? 'done' : (i === cur ? 'cur' : '')) + '">' + i + '</span>';
+    h += '<span class="' + (c.grade ? 'done' : (cur === 'quiz' ? 'cur' : '')) + '">Quiz</span></div>';
+    return h;
+  }
+  function resume() {
+    var c = S.course;
+    if (c.unlocked > c.sections) return quizIntro();
+    S.sec = c.unlocked; section();
+  }
+  function head() { return '<button class="sec" id="back" style="margin-bottom:14px">← All lessons</button><h2>' + esc(S.course.title) + '</h2>'; }
+  function bindBack() { document.getElementById('back').onclick = function () { load(); }; }
+
+  function section() {
+    killVideo();
+    var c = S.course, sec = S.sec;
+    html(head() + steps(sec) + '<div class="card"><div id="vid" class="center sub">Loading video…</div></div>');
+    bindBack();
+    fetch('/api/push/el-film-play', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: TOKEN, course: c.code, sec: sec})})
+      .then(function (r) { return r.json(); }).then(function (r) {
+      var box = document.getElementById('vid');
+      if (r.status !== 'ok') { box.innerHTML = esc(r.reason || 'This section is not available right now.'); return; }
+      var b = (r.bullets || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+      box.className = ''; box.innerHTML = '<div class="sub" style="margin-bottom:8px"><b>Section ' + sec + '</b>' + (r.film && r.film.title ? ' · ' + esc(r.film.title) : '') + '</div><video id="v" controls playsinline controlsList="nodownload" disablePictureInPicture></video>' +
+        (b ? '<ul class="b">' + b + '</ul>' : '') + '<div style="margin-top:16px"><button id="go">I have watched it · Answer the question</button></div>';
+      document.getElementById('go').onclick = gate;
+      playFilm(document.getElementById('v'), r);
+    }).catch(function () { var box = document.getElementById('vid'); if (box) box.textContent = 'The video could not start. Check your connection and try again.'; });
+  }
+
+  // encrypted HLS: pieces are signed R2 links, the key comes with the response and never leaves this page
+  function b64(bs) { var s = atob(bs), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+  function blob(text) { return URL.createObjectURL(new Blob([text], {type: 'application/vnd.apple.mpegurl'})); }
+  function fill(pl, urls, keyUrl) {
+    var n = 0;
+    return pl.split('\n').map(function (ln) {
+      if (/^key:\/\//.test(ln)) return ln;
+      if (ln.indexOf('URI="key://') >= 0) return ln.replace(/URI="key:\/\/[^"]*"/, 'URI="' + keyUrl + '"');
+      if (ln && ln.charAt(0) !== '#') return urls[n++] || ln;
+      return ln;
+    }).join('\n');
+  }
+  function playFilm(v, g) {
+    var keyUrl = URL.createObjectURL(new Blob([b64(g.key)])), m = '#EXTM3U\n#EXT-X-VERSION:6\n';
+    g.variants.forEach(function (x) {
+      m += '#EXT-X-STREAM-INF:BANDWIDTH=' + x.bw + ',RESOLUTION=' + x.res + (x.codecs ? ',CODECS="' + x.codecs + '"' : '') + '\n' + blob(fill(x.playlist, x.segs, keyUrl)) + '\n';
+    });
+    var master = blob(m);
+    if (window.Hls && Hls.isSupported()) { hls = new Hls(); hls.loadSource(master); hls.attachMedia(v); } else v.src = master;
+  }
+
+  function askUI(qs, onSubmit, opts) {
+    // one question at a time; returns answers map via onSubmit
+    var i = 0, ans = {};
+    function draw() {
+      var q = qs[i];
+      var h = '<div class="card"><div class="sub">' + (opts.label || 'Question') + ' ' + (i + 1) + ' of ' + qs.length + '</div><div class="bar" style="margin:0 0 14px"><i style="width:' + Math.round(100 * i / qs.length) + '%"></i></div><div class="q">' + esc(q.question) + '</div>';
+      q.options.forEach(function (o, k) { h += '<button class="opt' + (ans[q.id] === k ? ' sel' : '') + '" data-k="' + k + '">' + esc(o) + '</button>'; });
+      h += '<div class="row" style="margin-top:12px">' + (i ? '<button class="sec" id="prev">Back</button>' : '') + '<button id="nx" style="margin-left:auto" ' + (ans[q.id] == null ? 'disabled' : '') + '>' + (i === qs.length - 1 ? 'Submit' : 'Next') + '</button></div></div>';
+      opts.mount(h);
+      [].forEach.call(app.querySelectorAll('.opt'), function (b) { b.onclick = function () { ans[q.id] = +b.getAttribute('data-k'); draw(); }; });
+      var p = document.getElementById('prev'); if (p) p.onclick = function () { i--; draw(); };
+      document.getElementById('nx').onclick = function () { if (i === qs.length - 1) onSubmit(ans); else { i++; draw(); } };
+    }
+    draw();
+  }
+
+  function gate() {
+    killVideo();
+    var c = S.course, sec = S.sec;
+    rpc('el_gate_start', {p_token: TOKEN, p_course: c.code, p_sec: sec}).then(function (g) {
+      if (g.status !== 'ok') return fail('This section is not open');
+      if (g.auto) { c.unlocked = Math.max(c.unlocked, sec + 1); return after(); }
+      askUI(g.questions, function (ans) {
+        rpc('el_gate_submit', {p_attempt: g.attempt_id, p_answers: ans}).then(function (r) {
+          if (r.passed) { c.unlocked = Math.max(c.unlocked, sec + 1); return after(true); }
+          html(head() + steps(sec) + '<div class="card"><div class="msg bad"><b>Not quite.</b> Please watch Section ' + sec + ' again, then try the question once more.</div><button id="again">Watch the section again</button></div>');
+          bindBack(); document.getElementById('again').onclick = section;
+        });
+      }, {label: 'Section ' + sec + ' question', mount: function (h) { html(head() + steps(sec) + h); bindBack(); }});
+    });
+  }
+  function after(ok) {
+    var c = S.course;
+    if (c.unlocked > c.sections) return quizIntro(ok ? 'Section ' + c.sections + ' complete. You are ready for the lesson quiz.' : '');
+    S.sec = c.unlocked; section();
+  }
+
+  function quizIntro(note) {
+    killVideo();
+    var c = S.course;
+    html(head() + steps('quiz') + '<div class="card">' + (note ? '<div class="msg ok">' + esc(note) + '</div>' : '') + '<h2>Lesson quiz</h2><p>12 questions. You pass with ' + S.me.pass_pct + '% or more. You can retake it as many times as you need.</p>' +
+      (c.grade ? '<p>' + gradePill(c) + ' Best score: ' + c.best_score + '/' + c.best_total + '</p>' : '') + '<button id="qs">' + (c.quiz_attempts ? 'Take the quiz again' : 'Start the quiz') + '</button></div>');
+    bindBack(); document.getElementById('qs').onclick = quiz;
+  }
+  function quiz() {
+    var c = S.course;
+    rpc('el_quiz_start', {p_token: TOKEN, p_course: c.code}).then(function (g) {
+      if (g.status !== 'ok') return fail(g.reason === 'questions_not_ready' ? 'The quiz is not ready yet' : 'The quiz is not open yet');
+      askUI(g.questions, function (ans) {
+        rpc('el_quiz_submit', {p_attempt: g.attempt_id, p_answers: ans}).then(function (r) {
+          c.quiz_attempts = (c.quiz_attempts || 0) + 1;
+          if (r.result !== 'fail') c.grade = (r.result === 'pass100' || c.grade === 'pass100') ? 'pass100' : 'pass';
+          if (c.best_total == null || r.pct > Math.round(100 * c.best_score / c.best_total)) { c.best_score = r.score; c.best_total = r.total; }
+          var title = r.result === 'pass100' ? 'Passed with 100%' : (r.result === 'pass' ? 'Passed' : 'Not passed yet');
+          html(head() + steps('quiz') + '<div class="card center"><div class="big">' + r.score + ' / ' + r.total + '</div><h2>' + title + '</h2><p class="sub">' + r.pct + '% · pass mark ' + S.me.pass_pct + '%' +
+            (r.result === 'fail' ? '. Review the sections if you like, then try again.' : '') + '</p><div class="row" style="justify-content:center">' +
+            (r.result === 'fail' ? '<button id="re">Try again</button><button class="sec" id="rev">Review the videos</button>' : '<button id="hm">Back to my lessons</button>') + '</div></div>');
+          bindBack();
+          var re = document.getElementById('re'); if (re) re.onclick = quiz;
+          var rev = document.getElementById('rev'); if (rev) rev.onclick = function () { S.sec = 1; section(); };
+          var hm = document.getElementById('hm'); if (hm) hm.onclick = load;
+        });
+      }, {label: 'Question', mount: function (h) { html(head() + steps('quiz') + h); bindBack(); }});
+    });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

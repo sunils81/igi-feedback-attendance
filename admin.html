@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IGI — HOD & Manager Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="assets/shared.js?v=181"></script>
+<script src="assets/shared.js?v=182"></script>
+<script defer src="/assets/el-admin.js?v=1"></script>
 <script src="assets/work.js?v=6"></script>
 <script src="assets/lessons.js?v=17"></script>
 <script defer src="assets/hls.min.js?v=1.5.17"></script>
@@ -1605,6 +1606,7 @@
       <button class="tab" id="tab-library-admin" style="display:none" onclick="switchAdminTab('t-library-admin');">🏛 Lesson Library</button>
       <button class="tab" id="tab-films-admin" style="display:none" onclick="switchAdminTab('t-films-admin');">🎬 Films</button>
       <button class="tab" id="tab-sl-admin" onclick="switchAdminTab('t-sl-admin');">🎓 Smart Learning</button>
+      <button class="tab" id="tab-el-admin" style="display:none" onclick="switchAdminTab('t-el-admin');">🌍 International eLearning</button>
       <button class="tab" onclick="switchAdminTab('t-inventory'); adminInitInventory();">📦 Inventory</button>
       <button class="tab" id="tab-work" onclick="switchAdminTab('t-work')">🧩 Work <span id="work-badge" style="display:none;background:#2563eb;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:3px;vertical-align:middle"></span></button>
       <button class="tab" id="tab-activity" onclick="switchAdminTab('t-activity')">🔔 Activity <span id="activity-badge" style="display:none;background:#e53935;color:#fff;border-radius:10px;font-size:10px;font-weight:700;padding:1px 6px;margin-left:4px;vertical-align:middle">0</span></button>
@@ -4307,6 +4309,16 @@
          2026-11-16, per Sunil. Same gate as Lessons; plays and class preparations are logged. -->
     <!-- Smart Learning (DG and CSG): week-wise schedule, quizzes and tests, learner counts, and manual
          assignment to internal team members for training. 2026-11-27, per Sunil. -->
+    <!-- International eLearning (Diamond 101 series for corporate/overseas groups; assets/el-admin.js,
+         supabase/migration_intl_el.sql). Kept apart from Smart Learning and all India data. 2026-12-02, per Sunil. -->
+    <div id="t-el-admin" class="tab-content">
+      <div class="card">
+        <div class="section-tag">Corporate &amp; overseas</div>
+        <h2>🌍 International eLearning</h2>
+        <div id="el-admin-mount" style="margin-top:10px"></div>
+      </div>
+    </div>
+
     <div id="t-sl-admin" class="tab-content">
       <div class="card">
         <div class="section-tag">Self-paced programmes</div>
@@ -5002,7 +5014,14 @@ function setLessonsAdminBadge(n) {
   var b = document.getElementById('lessons-admin-badge');
   if (b) { b.textContent = n || ''; b.style.display = n ? 'inline-block' : 'none'; }
 }
+function elTabCheck() {   /* show the International eLearning tab only to Admin / listed staff (database decides) */
+  gasGet({ action: 'elRpc', fn: 'el_staff_ok', args: {} }, function (e, ok) {
+    var t = document.getElementById('tab-el-admin'); if (t) t.style.display = (ok === true || ok === 'true') ? '' : 'none';
+    if (typeof renderAdminMore === 'function') { try { renderAdminMore(); } catch (x) {} }
+  });
+}
 function startLessonRequestWatch() {
+  elTabCheck();
   if (!window.IGILessons) return;
   var tick = function () {
     IGILessons.approverStatus(function (ok, n) {
@@ -5695,6 +5714,7 @@ var A_MORE_ITEMS = [
   ['t-library-admin',     '🏛', 'Lesson Library',         null],
   ['t-films-admin',       '🎬', 'Films',                  null],
   ['t-sl-admin',          '🎓', 'Smart Learning',         null],
+  ['t-el-admin',          '🌍', 'International eLearning', null],
   ['t-activity',          '🔔', 'Activity',               'activity-badge'],
   ['t-billing',           '💳', 'Revenue Billing',        null],
   ['t-rev-breakdown',     '📑', 'Revenue Breakdown',      null],
@@ -5816,6 +5836,7 @@ function switchAdminTab(tabId) {
     return;
   }
   if (tabId === 't-sl-admin') { slAdminLoad(); return; }
+  if (tabId === 't-el-admin') { if (window.IGIEL) IGIEL.mount('el-admin-mount'); return; }
   if (tabId === 't-films-admin') {
     if (window.IGIFilms) { IGIFilms.mount('films-admin-mount'); IGIFilms.mountUsage('films-usage-mount'); }
     return;

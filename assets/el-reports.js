@@ -340,7 +340,7 @@ function drawB() {
     '<div style="flex:1;min-width:240px"><input id="rb-find" placeholder="Add an individual: name, email or ID" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;width:100%" oninput="IGIReports.findP(this.value)"><div id="rb-res"></div></div></div>' +
     '<div id="rb-chips" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + cs.map(function (id) { var c = B.cohorts.filter(function (x) { return x.id === id; })[0]; return c ? '<span style="background:#e8eef9;border-radius:20px;padding:3px 10px;font-size:12px">' + esc(c.client) + ' \u00b7 ' + esc(c.name) + ' <a href="#" onclick="IGIReports.tick(\'' + id + '\',false);return false" style="text-decoration:none;color:#c0392b">\u2715</a></span>' : ''; }).join('') +
     ps.map(function (id) { return '<span style="background:#fbf1d6;border-radius:20px;padding:3px 10px;font-size:12px">' + esc(B.selP[id]) + ' <a href="#" onclick="IGIReports.untickP(\'' + id + '\');return false" style="text-decoration:none;color:#c0392b">\u2715</a></span>'; }).join('') + '</div>' +
-    '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button style="' + BT + '" ' + (cs.length + ps.length ? '' : 'disabled') + ' onclick="IGIReports.go(false)">Create client report</button><button style="' + BT2 + '" ' + (cs.length + ps.length ? '' : 'disabled') + ' onclick="IGIReports.go(true)">Create internal report</button><span style="font-size:12px;color:#64748b;align-self:center">The client report holds results only. The internal report adds follow-up names and hard questions.</span></div></div>';
+    '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button style="' + BT + '" onclick="IGIReports.go(false)">Create client report</button><button style="' + BT2 + '" onclick="IGIReports.go(true)">Create internal report</button><span style="font-size:12px;color:#64748b;align-self:center">Tick a cohort first, then press a button. The client report holds results only. The internal report adds follow-up names and hard questions.</span></div><div id="rb-msg" style="display:none;margin-top:8px;padding:9px 12px;border-radius:8px;background:#fdecea;color:#b42318;font-weight:700;font-size:13px">&#9888; Please select a cohort first. Open the Cohorts list above and tick one or more cohorts (or add a person), then press Create report.</div></div>';
   drawPanel();
 }
 function drawPanel() {
@@ -357,7 +357,7 @@ function drawPanel() {
 }
 window.IGIReports = {
   toggle: function () { B.open = !B.open; document.getElementById('rb-panel').style.display = B.open ? 'block' : 'none'; if (B.open) drawPanel(); },
-  tick: function (id, on) { B.selC[id] = !!on; var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
+  tick: function (id, on) { B.selC[id] = !!on; var mm = document.getElementById('rb-msg'); if (mm) mm.style.display = 'none'; var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
   client: function (cl, on) { vis().forEach(function (c) { if (c.client === cl) B.selC[c.id] = !!on; }); var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
   all: function (on) { vis().forEach(function (c) { B.selC[c.id] = !!on; }); var keep = B.open; drawB(); B.open = keep; document.getElementById('rb-panel').style.display = keep ? 'block' : 'none'; },
   filt: function (v) { B.q = v; drawPanel(); },
@@ -373,6 +373,7 @@ window.IGIReports = {
   tickP: function (id, on) { if (on) B.selP[id] = (B.found && B.found[id] ? B.found[id].name : 'Person'); else delete B.selP[id]; var q = (document.getElementById('rb-find') || {}).value, keep = B.open; drawB(); B.open = keep; if (q) { document.getElementById('rb-find').value = q; IGIReports.findP(q); } },
   untickP: function (id) { delete B.selP[id]; var keep = B.open; drawB(); B.open = keep; },
   go: function (internal) {
+    if (!nSel().length && !Object.keys(B.selP).length) { B.open = true; var pn = document.getElementById('rb-panel'); if (pn) { pn.style.display = 'block'; drawPanel(); } var m = document.getElementById('rb-msg'); if (m) { m.style.display = 'block'; } toast('Please select a cohort first.', 'error'); return; }
     var cl = []; nSel().forEach(function (id) { var c = B.cohorts.filter(function (x) { return x.id === id; })[0]; if (c && cl.indexOf(c.client) < 0) cl.push(c.client); });
     if (!internal && cl.length > 1 && !confirm('This client report mixes ' + cl.length + ' clients (' + cl.join(', ') + '). Send a client report to ONE client only. Create it anyway?')) return;
     generate(nSel(), Object.keys(B.selP), !!internal);

@@ -135,6 +135,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
     });
   }
   function steps(cur) {
+    return '';   // step strip (1 2 3 4 5 Quiz) removed, per Sunil: it confused learners
     var c = S.course, h = '<div class="steps">';
     for (var i = 1; i <= c.sections; i++) h += '<span class="' + (i < c.unlocked ? 'done' : (i === cur ? 'cur' : '')) + '">' + i + '</span>';
     h += '<span class="' + (c.grade ? 'done' : (cur === 'quiz' ? 'cur' : '')) + '">Quiz</span></div>';
@@ -191,7 +192,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
     var i = 0, ans = {};
     function draw() {
       var q = qs[i];
-      var h = '<div class="card"><div class="sub">' + (opts.label || 'Question') + ' ' + (i + 1) + ' of ' + qs.length + '</div><div class="bar" style="margin:0 0 14px"><i style="width:' + Math.round(100 * i / qs.length) + '%"></i></div><div class="q">' + esc(q.question) + '</div>';
+      var h = '<div class="card"><div class="sub">' + (opts.label || 'Question') + (qs.length > 1 ? ' ' + (i + 1) + ' of ' + qs.length : '') + '</div>' + (qs.length > 1 ? '<div class="bar" style="margin:0 0 14px"><i style="width:' + Math.round(100 * i / qs.length) + '%"></i></div>' : '<div style="height:10px"></div>') + '<div class="q">' + esc(q.question) + '</div>';
       q.options.forEach(function (o, k) { h += '<button class="opt' + (ans[q.id] === k ? ' sel' : '') + '" data-k="' + k + '">' + esc(o) + '</button>'; });
       h += '<div class="row" style="margin-top:12px">' + (i ? '<button class="sec" id="prev">Back</button>' : '') + '<button id="nx" style="margin-left:auto" ' + (ans[q.id] == null ? 'disabled' : '') + '>' + (i === qs.length - 1 ? 'Submit' : 'Next') + '</button></div></div>';
       opts.mount(h);

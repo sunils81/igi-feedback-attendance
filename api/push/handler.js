@@ -628,6 +628,46 @@ async function handleElFilmPlay(req, res) {
   }
 }
 
+// ── /api/push/el-film-review — staff preview of an International eLearning film ───────────────
+// The portal session is forwarded to el_film_review(), which requires Admin or a co-admin (el_staff_ok).
+//   body: { course, sec }
+async function handleElFilmReview(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ status: 'error', reason: 'Method not allowed' });
+  if (!SUPA_URL || !SUPA_KEY) return res.status(500).json({ status: 'error', reason: 'Server not configured' });
+  const sess = String(req.headers['x-portal-session'] || '').trim();
+  if (!sess) return res.status(401).json({ status: 'error', reason: 'session' });
+  const { course, sec } = req.body || {};
+  const secN = Number(sec);
+  if (!/^[0-9]{3}$/.test(String(course || '')) || !Number.isInteger(secN) || secN < 1 || secN > 9) return res.status(400).json({ status: 'error', reason: 'Invalid request' });
+  let gate;
+  try {
+    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/el_film_review`, {
+      method: 'POST',
+      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json', 'X-Portal-Session': sess },
+      body: JSON.stringify({ p_course: String(course), p_sec: secN }),
+    });
+    if (!r.ok) throw new Error(`gate ${r.status} ${await r.text()}`);
+    gate = await r.json();
+  } catch (e) {
+    console.error('el-film-review gate failed', e);
+    return res.status(500).json({ status: 'error', reason: 'Could not check access' });
+  }
+  if (!gate || gate.status !== 'ok' || !gate.film) return res.status(200).json({ status: 'error', reason: (gate && gate.reason) || 'Not allowed' });
+  const f = gate.film;
+  try {
+    const out = (Array.isArray(f.variants) ? f.variants : []).map((v) => ({
+      v: v.v, bw: v.bw, res: v.res, codecs: v.codecs,
+      segs: (v.segs || []).map((sg) => r2Presign(`el/${f.id}/${v.v}/${sg}`, 10800)),
+      playlist: v.playlist,
+    }));
+    return res.status(200).json({ status: 'ok', bullets: gate.bullets || [], film: { id: f.id, title: f.title }, key: f.key, variants: out });
+  } catch (e) {
+    console.error('el-film-review sign failed', e);
+    return res.status(500).json({ status: 'error', reason: 'Could not prepare the video' });
+  }
+}
+
 // ── /api/push/sl-demo — Smart Learning demo for prospects (demo.html, no login) ───────
 // The link token is the only credential. Without `module` it opens the page (counts an open and
 // returns the name and the demo modules); with `module` it is a play: the gate is sl_demo_authorize
@@ -756,5 +796,6 @@ export default async function handler(req, res) {
   if (action === 'sl-film-play') return handleSlFilmPlay(req, res);
   if (action === 'sl-demo') return handleSlDemo(req, res);
   if (action === 'el-film-play') return handleElFilmPlay(req, res);
+  if (action === 'el-film-review') return handleElFilmReview(req, res);
   return res.status(400).json({ status: 'error', reason: 'Unknown or missing action' });
 }

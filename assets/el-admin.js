@@ -12,7 +12,18 @@ function link(tok) { return location.origin + '/el.html?t=' + tok; }
 var TH = 'text-align:left;padding:8px 10px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0', TD = 'padding:9px 10px;border-bottom:1px solid #eef2f7;font-size:13px;vertical-align:top';
 var BTN = 'background:#0d1b2e;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit', BTN2 = BTN.replace('background:#0d1b2e;color:#fff;border:0', 'background:#fff;color:#0d1b2e;border:1px solid #0d1b2e');
 
-function mount(id) { S.mount = document.getElementById(id); if (!S.mount) return; S.mount.innerHTML = '<div class="sub">Loading…</div>'; list(); }
+function mount(id) {
+  S.root = document.getElementById(id); if (!S.root) return;
+  S.root.innerHTML = '<div id="el-nav" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"></div><div id="el-body"></div>';
+  showTab(S.tab || 'cohorts');
+}
+function showTab(t) {
+  S.tab = t;
+  document.getElementById('el-nav').innerHTML = [['cohorts', 'Cohorts & people'], ['review', 'Review content'], ['staff', 'Co-admins']].map(function (x) {
+    return '<button style="' + (x[0] === t ? BTN : BTN2) + '" onclick="IGIEL.tab(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('');
+  S.mount = document.getElementById('el-body'); S.mount.innerHTML = '<div class="sub">Loading…</div>';
+  if (t === 'cohorts') list(); else if (t === 'review') review(); else staff();
+}
 function list() {
   call('el_cohorts_list', {}, function (e, d) {
     if (e || !d || d.status !== 'ok') { S.mount.innerHTML = '<div class="sub">You do not have access to International eLearning.</div>'; return; }
@@ -141,7 +152,90 @@ function act(sel, id) {
     rows();
   });
 }
+
+/* ---- Review content: every video and every question with its correct answer; sign-off per lesson ---- */
+function review() {
+  call('el_review_outline', {}, function (e, d) {
+    if (!d || d.status !== 'ok') { S.mount.innerHTML = '<div class="sub">Could not load.</div>'; return; }
+    S.rev = d.courses;
+    var h = '<div class="sub" style="margin:0 0 10px">Watch every section video, read every question with its correct answer, then sign off each lesson. Nothing here is recorded against any learner.</div>' +
+      '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-bottom:14px;background:#f8fafc"><b>Walk through as a learner</b><div class="sub" style="margin:4px 0 8px">Opens the real learner page in a new tab, in a hidden staff cohort that never mixes with a client.</div>' +
+      '<button style="' + BTN + '" onclick="IGIEL.preview(true)">Open every section and quiz</button> <button style="' + BTN2 + '" onclick="IGIEL.preview(false)">Start fresh, gate by gate</button></div>';
+    d.courses.forEach(function (c, ci) {
+      var rv = c.review, filmBy = {}; c.films.forEach(function (f) { filmBy[f.sec] = f; });
+      var badge = rv ? (rv.status === 'confirmed' ? '<span style="background:#e3f5ec;color:#1a8f5a;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700">Confirmed by ' + esc(rv.by) + ' · ' + new Date(rv.at).toLocaleDateString('en-GB') + '</span>' : '<span style="background:#fdeeec;color:#c0392b;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700">Needs changes · ' + esc(rv.by) + '</span>') : '<span style="color:#94a3b8;font-size:12px">Not reviewed yet</span>';
+      h += '<div style="border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">' + esc(c.code) + ' · ' + esc(c.title) + '</b>' + badge + '</div>';
+      h += '<div style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap">';
+      for (var n = 1; n <= c.sections; n++) {
+        var f = filmBy[n];
+        h += f ? '<button style="' + BTN2 + '" onclick="IGIEL.watch(\'' + c.code + '\',' + n + ')">▶ Section ' + n + ' · ' + esc(f.title) + ' (' + Math.floor(f.duration_s / 60) + ':' + ('0' + (f.duration_s % 60)).slice(-2) + ')</button>' : '<span style="color:#94a3b8;font-size:12.5px;padding:8px 4px">Section ' + n + ': no video yet</span>';
+      }
+      h += '</div><details><summary style="cursor:pointer;font-weight:600;font-size:13px">Questions and answers (' + c.questions.length + ')</summary>';
+      c.questions.forEach(function (q) {
+        h += '<div style="margin:10px 0 0;font-size:13px"><span style="color:#64748b">Section ' + q.sec + ' · Q' + q.qno + (q.active ? '' : ' · INACTIVE (not shown to learners)') + '</span><br><b>' + esc(q.question) + '</b>' +
+          q.options.map(function (o, i) { return '<div style="padding:2px 0 2px 14px;' + (i === q.correct ? 'color:#1a8f5a;font-weight:700' : '') + '">' + (i === q.correct ? '✓ ' : '○ ') + esc(o) + '</div>'; }).join('') + '</div>';
+      });
+      h += '</details><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="elr-note-' + ci + '" placeholder="Note (optional)" value="' + esc(rv ? rv.note : '') + '" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:240px;flex:1">' +
+        '<button style="' + BTN + '" onclick="IGIEL.signoff(\'' + c.code + '\',\'confirmed\',' + ci + ')">✓ Confirm lesson</button><button style="' + BTN2 + '" onclick="IGIEL.signoff(\'' + c.code + '\',\'changes\',' + ci + ')">Needs changes</button></div></div>';
+    });
+    S.mount.innerHTML = h;
+  });
+}
+function signoff(code, status, ci) {
+  var note = (document.getElementById('elr-note-' + ci) || {}).value || '';
+  if (status === 'changes' && !note.trim()) return toast('Please add a note saying what needs changing', 'error');
+  call('el_review_set', { p_course: code, p_status: status, p_note: note }, function (e, d) { if (d && d.status === 'ok') { toast('Saved'); review(); } else toast('Could not save', 'error'); });
+}
+function preview(unlock) {
+  var w = window.open('', '_blank');
+  call('el_preview_link', { p_unlock: !!unlock }, function (e, d) {
+    if (!d || d.status !== 'ok') { if (w) w.close(); return toast('Could not open the preview', 'error'); }
+    var u = link(d.token); if (w) w.location = u; else prompt('Open this link', u);
+  });
+}
+function watch(course, sec) {
+  var tok = window.IGIGetAuthToken ? IGIGetAuthToken() : null;
+  var ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(8,16,32,.88);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:900px;width:100%;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b id="elw-t">Loading…</b><button style="' + BTN + '" id="elw-x">Close</button></div><video id="elw-v" controls playsinline style="width:100%;max-height:70vh;background:#000;border-radius:10px"></video></div>';
+  document.body.appendChild(ov); var h = null;
+  function close() { try { if (h) h.destroy(); } catch (x) {} ov.remove(); }
+  ov.querySelector('#elw-x').onclick = close;
+  fetch('/api/push/el-film-review', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Portal-Session': tok || '' }, body: JSON.stringify({ course: course, sec: sec }) })
+    .then(function (r) { return r.json(); }).then(function (g) {
+      if (g.status !== 'ok') { ov.querySelector('#elw-t').textContent = g.reason || 'Not available'; return; }
+      ov.querySelector('#elw-t').textContent = course + ' · Section ' + sec + ' · ' + (g.film.title || '');
+      var b64 = function (x) { var s2 = atob(x), a = new Uint8Array(s2.length); for (var i = 0; i < s2.length; i++) a[i] = s2.charCodeAt(i); return a; };
+      var blob = function (t) { return URL.createObjectURL(new Blob([t], { type: 'application/vnd.apple.mpegurl' })); };
+      var keyUrl = URL.createObjectURL(new Blob([b64(g.key)])), m = '#EXTM3U\n#EXT-X-VERSION:6\n';
+      g.variants.forEach(function (x) {
+        var n = 0, pl = x.playlist.split('\n').map(function (ln) {
+          if (/^key:\/\//.test(ln)) return ln;
+          if (ln.indexOf('URI="key://') >= 0) return ln.replace(/URI="key:\/\/[^"]*"/, 'URI="' + keyUrl + '"');
+          if (ln && ln.charAt(0) !== '#') return x.segs[n++] || ln; return ln; }).join('\n');
+        m += '#EXT-X-STREAM-INF:BANDWIDTH=' + x.bw + ',RESOLUTION=' + x.res + (x.codecs ? ',CODECS="' + x.codecs + '"' : '') + '\n' + blob(pl) + '\n';
+      });
+      var v = ov.querySelector('#elw-v'), master = blob(m);
+      if (window.Hls && Hls.isSupported()) { h = new Hls(); h.loadSource(master); h.attachMedia(v); } else v.src = master;
+    }).catch(function () { ov.querySelector('#elw-t').textContent = 'Could not load the video'; });
+}
+
+/* ---- Co-admins ---- */
+function staff() {
+  call('el_staff_list', {}, function (e, d) {
+    if (!d || d.status !== 'ok') { S.mount.innerHTML = '<div class="sub">Could not load.</div>'; return; }
+    var h = '<div class="sub" style="margin:0 0 10px">Co-admins can do everything in this tab: cohorts, people, review and add or remove other co-admins. Admins always have access.</div><table style="width:100%;border-collapse:collapse"><tr><th style="' + TH + '">Name</th><th style="' + TH + '">Added by</th><th style="' + TH + '"></th></tr>';
+    d.rows.forEach(function (r) { h += '<tr><td style="' + TD + '"><b>' + esc(r.name) + '</b></td><td style="' + TD + '">' + esc(r.added_by || '') + '</td><td style="' + TD + '"><button style="' + BTN2 + '" onclick="IGIEL.rmStaff(\'' + esc(r.name).replace(/'/g, "\\'") + '\')">Remove</button></td></tr>'; });
+    if (!d.rows.length) h += '<tr><td colspan="3" style="' + TD + ';color:#64748b">No co-admins yet.</td></tr>';
+    h += '</table><div style="margin-top:14px"><b>Add a co-admin</b><br><select id="el-cand" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px;min-width:260px"><option value="">Choose a team member…</option>' +
+      d.candidates.map(function (c) { return '<option value="' + esc(c.name) + '">' + esc(c.name) + ' (' + esc(c.role) + ')</option>'; }).join('') + '</select> <button style="' + BTN + '" onclick="IGIEL.addStaff()">Add</button></div>';
+    S.mount.innerHTML = h;
+  });
+}
+function addStaff() { var v = document.getElementById('el-cand').value; if (!v) return; call('el_staff_add', { p_name: v }, function (e, d) { if (d && d.status === 'ok') { toast(v + ' is now a co-admin'); staff(); } else toast('Could not add', 'error'); }); }
+function rmStaff(n) { if (!confirm('Remove ' + n + ' as co-admin?')) return; call('el_staff_remove', { p_name: n }, function (e, d) { if (d && d.status === 'ok') { toast('Removed'); staff(); } else toast('Could not remove', 'error'); }); }
+
 window.IGIEL = {
+  tab: showTab, review: review, signoff: signoff, preview: preview, watch: watch, addStaff: addStaff, rmStaff: rmStaff,
   mount: mount, form: form, save: save, open: open, back: function () { list(); },
   addRoster: addRoster, exportLinks: exportLinks, act: act,
   search: function () { S.q = document.getElementById('el-q').value.trim(); S.page = 0; rows(); },

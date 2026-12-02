@@ -120,7 +120,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
   }
   function home() {
     killVideo(); S.course = null;
-    var h = '<h1>Welcome, ' + esc(S.me.name.split(' ')[0]) + '</h1><div class="sub">' + esc(S.me.client) + ' · ' + esc(S.me.cohort) + '. Watch each section, answer its short question, then take the lesson quiz (pass mark ' + S.me.pass_pct + '%).</div>';
+    var h = '<h1>Welcome, ' + esc(S.me.name.split(' ')[0]) + '</h1><div class="sub">' + esc(S.me.client) + ' · ' + esc(S.me.cohort) + '. Watch each section, answer its Check for Understanding question, then take the lesson quiz (pass mark ' + S.me.pass_pct + '%).</div>';
     S.me.courses.forEach(function (c) {
       var done = Math.min(c.unlocked - 1, c.sections), pct = Math.round(100 * done / c.sections);
       h += '<div class="card"><div class="row"><div class="grow"><h2>' + esc(c.title) + '</h2><div class="sub" style="margin:0">' +
@@ -159,7 +159,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
       if (r.status !== 'ok') { box.innerHTML = esc(r.reason || 'This section is not available right now.'); return; }
       var b = (r.bullets || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
       box.className = ''; box.innerHTML = '<div class="sub" style="margin-bottom:8px"><b>Section ' + sec + '</b>' + (r.film && r.film.title ? ' · ' + esc(r.film.title) : '') + '</div><video id="v" controls playsinline controlsList="nodownload" disablePictureInPicture></video>' +
-        (b ? '<ul class="b">' + b + '</ul>' : '') + '<div style="margin-top:16px"><button id="go">I have watched it · Answer the question</button></div>';
+        (b ? '<ul class="b">' + b + '</ul>' : '') + '<div style="margin-top:16px"><button id="go">I have watched it · Check for Understanding</button></div>';
       document.getElementById('go').onclick = gate;
       playFilm(document.getElementById('v'), r);
     }).catch(function () { var box = document.getElementById('vid'); if (box) box.textContent = 'The video could not start. Check your connection and try again.'; });
@@ -211,10 +211,10 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
       askUI(g.questions, function (ans) {
         rpc('el_gate_submit', {p_attempt: g.attempt_id, p_answers: ans}).then(function (r) {
           if (r.passed) { c.unlocked = Math.max(c.unlocked, sec + 1); return after(true); }
-          html(head() + steps(sec) + '<div class="card"><div class="msg bad"><b>Not quite.</b> Please watch Section ' + sec + ' again, then try the question once more.</div><button id="again">Watch the section again</button></div>');
+          html(head() + steps(sec) + '<div class="card"><div class="msg bad"><b>Not quite.</b> Please watch Section ' + sec + ' again, then try the Check for Understanding once more.</div><button id="again">Watch the section again</button></div>');
           bindBack(); document.getElementById('again').onclick = section;
         });
-      }, {label: 'Section ' + sec + ' question', mount: function (h) { html(head() + steps(sec) + h); bindBack(); }});
+      }, {label: 'Section ' + sec + ' · Check for Understanding', mount: function (h) { html(head() + steps(sec) + h); bindBack(); }});
     });
   }
   function after(ok) {

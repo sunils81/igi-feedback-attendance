@@ -9,6 +9,8 @@
 <script src="/assets/work.js?v=6"></script>
 <script src="/assets/lessons.js?v=17"></script>
 <script defer src="/assets/sl-staff.js?v=3"></script>
+<script defer src="/assets/el-admin.js?v=2"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="/assets/rough-eval.js?v=1"></script>
 <script defer src="/assets/hls.min.js?v=1.5.17"></script>
 <script defer src="/assets/films.js?v=7"></script>
@@ -415,6 +417,7 @@
     <button class="tab" id="t-library-tab" style="display:none" onclick="iTab('t-library')">🏛 Library</button>
     <button class="tab" id="t-films-tab" onclick="iTab('t-films')">🎬 Films</button>
     <button class="tab" id="t-smartlearning-tab" onclick="iTab('t-smartlearning')">🎓 Smart Learning</button>
+    <button class="tab" id="t-el-tab" style="display:none" onclick="iTab('t-el')">🌍 International eLearning</button>
     <button class="tab" id="t-roughprice-tab" onclick="iTab('t-roughprice')">💎 Rough Pricing</button>
     <button class="tab" onclick="iTab('t-attendance')">👥 Attendance</button>
     <button class="tab" onclick="iTab('t-marks')">📝 Marks</button>
@@ -2070,6 +2073,15 @@
   <!-- ── FILMS: IGI voice+music films for DG / CSG classes (assets/films.js). 2026-11-16, per Sunil:
        stream inside the portal only (no downloads), adaptive quality so a weak connection lowers
        the quality instead of freezing, and "Prepare for class" keeps a locked 7-day copy on the laptop. ── -->
+  <!-- ── INTERNATIONAL ELEARNING for co-admins (assets/el-admin.js, 2026-12-02, per Sunil); shown only to people el_staff_ok() allows -->
+  <div id="t-el" class="tab-content">
+    <div class="card">
+      <div class="section-tag">Corporate &amp; overseas</div>
+      <h2>🌍 International eLearning</h2>
+      <div id="el-admin-mount" style="margin-top:10px"></div>
+    </div>
+  </div>
+
   <!-- ── SMART LEARNING for staff (assets/sl-staff.js, 2026-11-30, per Sunil) -->
   <div id="t-smartlearning" class="tab-content">
     <div class="card">
@@ -3297,6 +3309,11 @@ function initInstructorSessionFeatures() {
   // old versions, Library copies). Login AND restore path both come through here. 2026-10-22
   if (window.IGILessons && IGILessons.purgeStale) IGILessons.purgeStale();
   // Lesson Library tab: only for people the HOD has given access (and approvers)
+  // International eLearning tab: only for Admin / co-admins (the database decides)
+  gasGet({ action: 'elRpc', fn: 'el_staff_ok', args: {} }, function (e, ok) {
+    var t = document.getElementById('t-el-tab'); if (t) t.style.display = (ok === true || ok === 'true') ? '' : 'none';
+    if (typeof renderInstructorMoreSheet === 'function') { try { renderInstructorMoreSheet(); } catch (x) {} }
+  });
   if (window.IGILessons && IGILessons.refStatus) IGILessons.refStatus(function (ok) {
     var t = document.getElementById('t-library-tab'); if (t) t.style.display = ok ? '' : 'none';
   });
@@ -3488,6 +3505,7 @@ function iTab(id) {
   if (id==='t-library')    { if (window.IGILessons && IGILessons.mountReference) IGILessons.mountReference('library-mount'); }
   if (id==='t-films')      { if (window.IGIFilms) IGIFilms.mount('films-mount'); }
   if (id==='t-smartlearning') { if (window.IGISLStaff) IGISLStaff.open(instructorName); }
+  if (id==='t-el') { if (window.IGIEL) IGIEL.mount('el-admin-mount'); }
   if (id==='t-roughprice') { if (window.IGIRoughEval) IGIRoughEval.mount('roughprice-mount'); }
   if (id==='t-attendance') { stopAttendanceRefresh(); if(!instructorBatchesCache||!instructorBatchesCache.length) loadInstructorBatches(); }
   if (id==='t-marks')      { if(!instructorBatchesCache||!instructorBatchesCache.length) loadInstructorBatches(); }
@@ -3545,6 +3563,7 @@ function renderInstructorMoreSheet() {
     ['Lessons', '📽', 't-lessons', null, 'lessons-badge'],
     ['Library', '🏛', 't-library', 't-library-tab', null],
     ['Films', '🎬', 't-films', null, null],
+    ['International eLearning', '🌍', 't-el', 't-el-tab', null],
     ['Work', '🧩', 't-work', null, 'work-badge'],
     ['Resources', '📚', 't-resources', null, null],
     ['Diamond Calculator', '🧮', 't-diamondcalc', null, null],

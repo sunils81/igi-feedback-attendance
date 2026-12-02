@@ -5,6 +5,7 @@
 <title>IGI — Instructor Portal</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
 <script src="/assets/shared.js?v=182"></script>
+<script defer src="/assets/tab-prefs.js?v=1"></script>
 <script src="/assets/push-subscribe.js?v=2"></script>
 <script src="/assets/work.js?v=6"></script>
 <script src="/assets/lessons.js?v=17"></script>
@@ -3309,6 +3310,7 @@ function initInstructorSessionFeatures() {
   // old versions, Library copies). Login AND restore path both come through here. 2026-10-22
   if (window.IGILessons && IGILessons.purgeStale) IGILessons.purgeStale();
   // Lesson Library tab: only for people the HOD has given access (and approvers)
+  if (window.IGITabs) IGITabs.init('instructor');
   // International eLearning tab: only for Admin / co-admins (the database decides)
   gasGet({ action: 'elRpc', fn: 'el_staff_ok', args: {} }, function (e, ok) {
     var t = document.getElementById('t-el-tab'); if (t) t.style.display = (ok === true || ok === 'true') ? '' : 'none';

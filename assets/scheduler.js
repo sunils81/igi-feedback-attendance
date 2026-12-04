@@ -9,7 +9,7 @@
    Needs shared.js (gasGet schedGet/schedSave/schedDelete/schedInstructorSave/schedPlanSave/schedPlanDelete) and SheetJS.
    Usage: IGISched.mount('sched-admin-mount', { me: 'Admin' }). */
 (function () {
-var S = { months: 2, month: null, weekends: false, only: null, data: null, cells: null, me: '', view: 'sheet', cvFrom: '2027-01', cvTo: '2028-03' };
+var S = { months: 4, month: null, weekends: false, only: null, data: null, cells: null, me: '', view: 'sheet', cvFrom: '2027-01', cvTo: '2028-03' };
 var KINDS = ['Class', 'Leave', 'Event', 'Training', 'Travel', 'Other'];
 var KC = { Live: ['#eef2ff', '#1e1b4b'], Co: ['#fff', '#3730a3'], Plan: ['#fff7ed', '#9a3412'], Sheet: ['#eff6ff', '#1e40af'], Class: ['#dbeafe', '#1e3a8a'], Leave: ['#fee2e2', '#991b1b'], Event: ['#fef3c7', '#92400e'], Training: ['#dcfce7', '#166534'], Travel: ['#ede9fe', '#5b21b6'], Other: ['#f1f5f9', '#334155'] };
 var SLOT = { 'First Half': 'AM', 'Second Half': 'PM', 'Full Day': 'FULL' };
@@ -38,7 +38,7 @@ function mount(id, opts) {
   S.root = document.getElementById(id); if (!S.root) return;
   opts = opts || {}; S.me = opts.me || ''; S.editable = opts.canEdit !== false;
   if (!S.month) S.month = monthStart(todayIST());
-  try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; var m = +localStorage.getItem('igi_sched_months'); if (m >= 1 && m <= 3) S.months = m; } catch (e) {}
+  try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; var m = +localStorage.getItem('igi_sched_months'); if ([4, 8, 12].indexOf(m) >= 0) S.months = m; } catch (e) {}
   S.root.innerHTML = '<div id="sc-bar"></div><div id="sc-sum" style="margin:10px 0"></div><div id="sc-hol"></div><div id="sc-grid" style="overflow:auto;max-height:82vh;border:1px solid #e2e8f0;border-radius:12px;background:#fff"></div><div id="sc-modal"></div>';
   if (S.view === 'centre') loadCentre(); else load();
 }
@@ -168,7 +168,7 @@ function drawBar() {
   var h = viewToggle() + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
     '<button style="' + BTN2 + '" onclick="IGISched.shift(-1)">◀</button><b style="min-width:170px;text-align:center;font-size:15px">' + esc(rangeLabel()) + '</b><button style="' + BTN2 + '" onclick="IGISched.shift(1)">▶</button>' +
     '<button style="' + BTN2 + '" onclick="IGISched.today()">This month</button>' +
-    '<select style="' + INP + ';width:auto" onchange="IGISched.months(this.value)">' + [1, 2, 3].map(function (n) { return '<option value="' + n + '"' + (n === S.months ? ' selected' : '') + '>Show ' + n + ' month' + (n > 1 ? 's' : '') + '</option>'; }).join('') + '</select>' +
+    '<select style="' + INP + ';width:auto" onchange="IGISched.months(this.value)">' + [4, 8, 12].map(function (n) { return '<option value="' + n + '"' + (n === S.months ? ' selected' : '') + '>Show ' + n + ' months</option>'; }).join('') + '</select>' +
     '<select style="' + INP + ';width:auto" onchange="IGISched.only(this.value)"><option value="">All instructors</option>' + ins.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (S.only === i.name ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join('') + '</select>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.weekends ? ' checked' : '') + ' onchange="IGISched.we(this.checked)"> Show Sat/Sun</label>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.showCo ? ' checked' : '') + ' onchange="IGISched.co(this.checked)"> Show co-instructors</label>' +
@@ -875,7 +875,7 @@ function renderTimeline(opts) {
     groups.map(function (g, gi) { return '<div style="width:' + g.n * W + 'px;flex:none;box-sizing:border-box;padding:5px 6px 0;font-size:11.5px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;' + (gi ? 'border-left:1.5px solid #94a3b8' : '') + '">' + esc(g.g) + '</div>'; }).join('') + '</div>';
   h += '<div style="display:flex"><div style="width:' + LW + 'px;flex:none;position:sticky;left:0;background:#fff;z-index:6;padding:2px 8px 6px;font-size:11px;color:#64748b;display:flex;align-items:flex-end">' + esc(opts.corner || '') + '</div>';
   opts.cols.forEach(function (c) {
-    h += '<div' + (c.hol ? ' title="🎉 ' + esc(c.hol) + '"' : '') + ' style="width:' + W + 'px;flex:none;text-align:center;font-size:10.5px;line-height:1.25;padding:4px 0;color:' + (c.hol ? '#be123c' : c.today ? '#b45309' : '#475569') + ';font-weight:' + (c.today || c.hol ? 800 : 500) + ';background:' + (c.hol ? '#ffe4e6' : c.today ? '#fffbeb' : c.shade ? '#f8fafc' : '#fff') + (c.first ? ';border-left:1.5px solid #94a3b8' : '') + '">' + esc(c.label) + '<div style="color:' + (c.hol ? '#be123c' : '#94a3b8') + '">' + (c.hol ? '🎉' : esc(c.sub || '')) + '</div></div>';
+    h += '<div' + (c.hol ? ' title="🎉 ' + esc(c.hol) + '"' : '') + ' style="width:' + W + 'px;flex:none;text-align:center;font-size:10.5px;line-height:1.25;padding:4px 0;color:' + (c.hol ? '#be123c' : c.today ? '#b45309' : '#475569') + ';font-weight:' + (c.today || c.hol ? 800 : 500) + ';background:' + (c.hol ? '#ffe4e6' : c.today ? '#fffbeb' : c.shade ? '#f8fafc' : '#fff') + (c.first ? ';border-left:1.5px solid #94a3b8' : '') + ';overflow:visible;white-space:nowrap">' + (W >= 20 || c.first || c.hol ? esc(c.label) : '&nbsp;') + '<div style="color:' + (c.hol ? '#be123c' : '#94a3b8') + '">' + (c.hol ? '🎉' : W >= 20 ? esc(c.sub || '') : '&nbsp;') + '</div></div>';
   });
   h += '</div></div>';
   /* rows */
@@ -963,7 +963,7 @@ function drawGrid() {
     push(r.instructor, r.start, r.end, { ctext: r.kind === 'Class' ? r.label : '', centre: r.centre, slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(entryText(r)), title: (r.kind === 'Class' && !live ? 'Old Excel sheet' : r.kind) + ': ' + entryText(r) + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
   });
   S.tl = { rows: rows, cols: cols, mode: 'inst' };
-  var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? (S.months > 1 ? 34 : 56) : (S.months === 3 ? 19 : S.months === 2 ? 26 : 36), rows: rows, corner: 'Instructor' });
+  var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? ({ 4: 18, 8: 12, 12: 9 }[S.months] || 18) : ({ 4: 14, 8: 10, 12: 8 }[S.months] || 14), rows: rows, corner: 'Instructor' });
   var clashes = rows.reduce(function (n, r) { return n + r.items.filter(function (i) { return i.clash; }).length; }, 0);
   drawHolidays(d, S.from, S.to, countHolidayClasses());
   document.getElementById('sc-sum').innerHTML = legendHTML(false) + (clashes ? '<div style="margin-top:8px;color:#b91c1c;font-size:13px;font-weight:600">⚠ ' + clashes + ' bookings overlap in this view (red outline).</div>' : '');
@@ -1196,7 +1196,7 @@ window.IGISched = {
   shift: function (n) { var d = D(S.month); d.setUTCMonth(d.getUTCMonth() + n); S.month = iso(d); load(); },
   today: function () { S.month = monthStart(todayIST()); S.scrollToday = true; load(); },
   only: function (n) { S.only = n || null; draw(); },
-  months: function (n) { S.months = +n || 2; try { localStorage.setItem('igi_sched_months', S.months); } catch (e) {} load(); },
+  months: function (n) { S.months = +n || 4; try { localStorage.setItem('igi_sched_months', S.months); } catch (e) {} load(); },
   we: function (on) { S.weekends = !!on; try { localStorage.setItem('igi_sched_we', on ? '1' : '0'); } catch (e) {} draw(); }
 };
 })();

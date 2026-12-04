@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>IGI — HOD & Manager Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-<script src="assets/shared.js?v=188"></script>
+<script src="assets/shared.js?v=189"></script>
 <script defer src="/assets/el-admin.js?v=15"></script>
 <script defer src="/assets/el-reports.js?v=7"></script>
 <script src="assets/work.js?v=6"></script>
+<script src="assets/scheduler.js?v=1"></script>
 <script src="assets/lessons.js?v=17"></script>
 <script defer src="assets/hls.min.js?v=1.5.17"></script>
 <script defer src="assets/films.js?v=7"></script>
@@ -1606,6 +1607,7 @@
       <button class="tab" id="tab-lessons-admin" style="display:none" onclick="switchAdminTab('t-lessons-admin');">📽 Lessons <span id="lessons-admin-badge" style="display:none;background:#dc2626;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;font-weight:700;margin-left:4px"></span></button>
       <button class="tab" id="tab-library-admin" style="display:none" onclick="switchAdminTab('t-library-admin');">🏛 Lesson Library</button>
       <button class="tab" id="tab-films-admin" style="display:none" onclick="switchAdminTab('t-films-admin');">🎬 Films</button>
+      <button class="tab" id="tab-sched-admin" onclick="switchAdminTab('t-sched-admin');">🗓 Instructor Scheduler</button>
       <button class="tab" id="tab-sl-admin" onclick="switchAdminTab('t-sl-admin');">🎓 Smart Learning</button>
       <button class="tab" id="tab-el-admin" style="display:none" onclick="switchAdminTab('t-el-admin');">🌍 International eLearning</button>
       <button class="tab" onclick="switchAdminTab('t-inventory'); adminInitInventory();">📦 Inventory</button>
@@ -4312,6 +4314,16 @@
          assignment to internal team members for training. 2026-11-27, per Sunil. -->
     <!-- International eLearning (Diamond 101 series for corporate/overseas groups; assets/el-admin.js,
          supabase/migration_intl_el.sql). Kept apart from Smart Learning and all India data. 2026-12-02, per Sunil. -->
+    <!-- Instructor Scheduler (assets/scheduler.js, sched_* tables). Replaces Instructor_Schedule.xlsx;
+         merges live portal batches with planned work, leave and events. 2026-12-04, per Sunil. -->
+    <div id="t-sched-admin" class="tab-content">
+      <div class="card">
+        <div class="section-tag">Faculty planning</div>
+        <h2>🗓 Instructor Scheduler</h2>
+        <div id="sched-admin-mount" style="margin-top:10px"></div>
+      </div>
+    </div>
+
     <div id="t-el-admin" class="tab-content">
       <div class="card">
         <div class="section-tag">Corporate &amp; overseas</div>
@@ -5714,6 +5726,7 @@ var A_MORE_ITEMS = [
   ['t-lessons-admin',     '📽', 'Lessons',                'lessons-admin-badge'],
   ['t-library-admin',     '🏛', 'Lesson Library',         null],
   ['t-films-admin',       '🎬', 'Films',                  null],
+  ['t-sched-admin',       '🗓', 'Instructor Scheduler',   null],
   ['t-sl-admin',          '🎓', 'Smart Learning',         null],
   ['t-el-admin',          '🌍', 'International eLearning', null],
   ['t-activity',          '🔔', 'Activity',               'activity-badge'],
@@ -5838,6 +5851,7 @@ function switchAdminTab(tabId) {
   }
   if (tabId === 't-sl-admin') { slAdminLoad(); return; }
   if (tabId === 't-el-admin') { if (window.IGIEL) IGIEL.mount('el-admin-mount'); return; }
+  if (tabId === 't-sched-admin') { if (window.IGISched) IGISched.mount('sched-admin-mount', { me: (adminUser && adminUser.name) || 'Admin' }); return; }
   if (tabId === 't-films-admin') {
     if (window.IGIFilms) { IGIFilms.mount('films-admin-mount'); IGIFilms.mountUsage('films-usage-mount'); }
     return;

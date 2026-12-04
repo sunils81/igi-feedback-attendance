@@ -8556,6 +8556,62 @@ window.gasGet = (function () {
     if (!p || !EL_FNS[p.fn]) { cb(null, { status: 'error', reason: 'bad_call' }); return; }
     RPC(p.fn, p.args || {}, function (e, d) { cb(e, d); });
   }
+  /* Instructor Scheduler (admin tab, assets/scheduler.js; 2026-12-04, per Sunil). Seeded from
+     Instructor_Schedule_1.xlsx. sched_entries holds planned work, leave, events; live batches are read
+     from `batches` and win over a planned class in the same slot. RLS: any staff session reads,
+     only Admin/AcademicHead write. */
+  function h_schedGet(p, cb) {
+    var from = String(p.from || '').slice(0, 10), to = String(p.to || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) { cb(null, { status: 'error', reason: 'bad_range' }); return; }
+    GET('sched_instructors', 'select=*&order=sort_order.asc,name.asc', function (e1, ins) {
+      if (e1) { cb(null, { status: 'error', reason: String(e1.message || e1) }); return; }
+      GETALL('sched_entries', 'select=id,instructor,day,slot,label,kind,note,source,created_by,updated_at&day=gte.' + from + '&day=lte.' + to + '&order=day.asc,id.asc', function (e2, ent) {
+        if (e2) { cb(null, { status: 'error', reason: String(e2.message || e2) }); return; }
+        GETALL('batches', 'select=batch_code,centre,course,batch_slot,start_date,end_date,instructor,co_instructor,co_instructor_from,co_instructor_until,co_instructor_mode&is_active=eq.true&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',end_date.is.null)&order=batch_code.asc', function (e3, bat) {
+          cb(null, { status: 'ok', instructors: ins || [], entries: ent || [], batches: e3 ? [] : (bat || []) });
+        });
+      });
+    });
+  }
+  function h_schedSave(p, cb) {
+    var rows = (p.rows || []).map(function (r) {
+      return { instructor: r.instructor, day: r.day, slot: r.slot, label: String(r.label || '').trim().slice(0, 120), kind: r.kind || 'Class', note: r.note || null, source: 'manual', created_by: r.created_by || null };
+    }).filter(function (r) { return r.instructor && r.day && r.slot && r.label; });
+    if (p.id) {
+      var r0 = rows[0]; if (!r0) { cb(null, { status: 'error', reason: 'empty' }); return; }
+      PATCH('sched_entries', 'id=eq.' + (+p.id), { slot: r0.slot, label: r0.label, kind: r0.kind, note: r0.note, updated_at: new Date().toISOString() }, function (e, d) {
+        cb(null, e || !d || !d.length ? { status: 'error', reason: e ? String(e.message || e) : 'not_allowed' } : { status: 'ok', rows: d });
+      });
+      return;
+    }
+    if (!rows.length) { cb(null, { status: 'error', reason: 'empty' }); return; }
+    xhr('POST', 'sched_entries', '', rows, 'return=representation', function (e, d) {
+      cb(null, e ? { status: 'error', reason: String(e.message || e) } : { status: 'ok', rows: d || [] });
+    });
+  }
+  function h_schedDelete(p, cb) {
+    var ids = (p.ids || []).map(Number).filter(function (x) { return x > 0; });
+    if (!ids.length) { cb(null, { status: 'error', reason: 'empty' }); return; }
+    xhr('DELETE', 'sched_entries', 'id=in.(' + ids.join(',') + ')', null, 'return=representation', function (e, d) {
+      cb(null, e ? { status: 'error', reason: String(e.message || e) } : (d && d.length ? { status: 'ok', n: d.length } : { status: 'error', reason: 'not_allowed' }));
+    });
+  }
+  function h_schedInstructorSave(p, cb) {
+    var r = p.row || {}, name = String(r.name || '').trim();
+    if (!name) { cb(null, { status: 'error', reason: 'name' }); return; }
+    var body = { full_name: r.full_name || null, home_centre: r.home_centre || null, is_active: r.is_active !== false, sort_order: +r.sort_order || 100 };
+    if (p.oldName) {
+      body.name = name;
+      PATCH('sched_instructors', 'name=eq.' + encodeURIComponent(p.oldName), body, function (e, d) {
+        cb(null, e || !d || !d.length ? { status: 'error', reason: e ? String(e.message || e) : 'not_allowed' } : { status: 'ok' });
+      });
+    } else {
+      body.name = name;
+      xhr('POST', 'sched_instructors', '', body, 'return=representation', function (e, d) {
+        cb(null, e ? { status: 'error', reason: String(e.message || e) } : { status: 'ok' });
+      });
+    }
+  }
   function h_getSmartLearningAdmin(p, cb) {
     GET('sl_videos', 'select=programme,module_id', function (e0, vRows) {
     var vset = {}; (vRows || []).forEach(function (r) { vset[r.programme + '|' + r.module_id] = 1; });
@@ -16057,6 +16113,10 @@ window.gasGet = (function () {
       case 'slSubmitQuiz':                 return h_slSubmitQuiz(params, cb);
       case 'slMarkWatched':                return h_slMarkWatched(params, cb);
       case 'elRpc':                        return h_elRpc(params, cb);
+      case 'schedGet':                     return h_schedGet(params, cb);
+      case 'schedSave':                    return h_schedSave(params, cb);
+      case 'schedDelete':                  return h_schedDelete(params, cb);
+      case 'schedInstructorSave':          return h_schedInstructorSave(params, cb);
       case 'getSmartLearningAdmin':        return h_getSmartLearningAdmin(params, cb);
       case 'getSmartLearningLearners':     return h_getSmartLearningLearners(params, cb);
       case 'assignSmartLearningInternal':  return h_assignSmartLearningInternal(params, cb);

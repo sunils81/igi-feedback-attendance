@@ -25,3 +25,23 @@ create policy sched_instr_write on public.sched_instructors for all to anon, aut
 create policy sched_entries_read on public.sched_entries for select to anon, authenticated using (public.app_is_staff());
 create policy sched_entries_write on public.sched_entries for all to anon, authenticated
   using (public.app_role() in ('Admin','AcademicHead')) with check (public.app_role() in ('Admin','AcademicHead'));
+
+-- 2026-12-04 (later): Arjun + Piyush added (269 sheet days imported); planned batches without a code.
+insert into public.sched_instructors(name, full_name, home_centre, sort_order) values
+ ('Arjun','Arjun Mistry','Ahmedabad',13), ('Piyush','Piyush Ahuja','Lucknow',14) on conflict (name) do nothing;
+create table if not exists public.sched_plans (
+  id bigint generated always as identity primary key, centre text not null, course text not null,
+  slot text not null check (slot in ('AM','PM','FULL')), start_date date not null, end_date date not null,
+  instructor text references public.sched_instructors(name) on update cascade,
+  co_instructor text references public.sched_instructors(name) on update cascade,
+  status text not null default 'Planned' check (status in ('Planned','Confirmed','Created','Cancelled')),
+  batch_code text, series_id text, note text, created_by text,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  check (end_date >= start_date));
+create index if not exists sched_plans_range_idx on public.sched_plans(start_date, end_date);
+alter table public.sched_plans enable row level security;
+revoke all on public.sched_plans from anon, authenticated;
+grant select, insert, update, delete on public.sched_plans to anon, authenticated;
+create policy sched_plans_read on public.sched_plans for select to anon, authenticated using (public.app_is_staff());
+create policy sched_plans_write on public.sched_plans for all to anon, authenticated
+  using (public.app_role() in ('Admin','AcademicHead')) with check (public.app_role() in ('Admin','AcademicHead'));

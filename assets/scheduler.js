@@ -9,7 +9,7 @@
    Needs shared.js (gasGet schedGet/schedSave/schedDelete/schedInstructorSave/schedPlanSave/schedPlanDelete) and SheetJS.
    Usage: IGISched.mount('sched-admin-mount', { me: 'Admin' }). */
 (function () {
-var S = { month: null, weekends: false, only: null, data: null, cells: null, me: '', view: 'sheet', cvFrom: '2027-01', cvTo: '2028-03' };
+var S = { months: 2, month: null, weekends: false, only: null, data: null, cells: null, me: '', view: 'sheet', cvFrom: '2027-01', cvTo: '2028-03' };
 var KINDS = ['Class', 'Leave', 'Event', 'Training', 'Travel', 'Other'];
 var KC = { Live: ['#eef2ff', '#1e1b4b'], Co: ['#fff', '#3730a3'], Plan: ['#fff7ed', '#9a3412'], Sheet: ['#eff6ff', '#1e40af'], Class: ['#dbeafe', '#1e3a8a'], Leave: ['#fee2e2', '#991b1b'], Event: ['#fef3c7', '#92400e'], Training: ['#dcfce7', '#166534'], Travel: ['#ede9fe', '#5b21b6'], Other: ['#f1f5f9', '#334155'] };
 var SLOT = { 'First Half': 'AM', 'Second Half': 'PM', 'Full Day': 'FULL' };
@@ -26,6 +26,8 @@ function D(s) { return new Date(s + 'T00:00:00Z'); }
 function addDays(s, n) { var d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
 function dow(s) { return D(s).getUTCDay(); }
 function todayIST() { return iso(new Date(Date.now() + 330 * 60000)); }
+function addMonths(s, n) { var d = D(monthStart(s)); d.setUTCMonth(d.getUTCMonth() + n); return iso(d); }
+function rangeLabel() { var a = D(S.month), b = D(addMonths(S.month, S.months - 1)), f = function (d, y) { return d.toLocaleDateString('en-IN', { month: 'short', year: y ? 'numeric' : undefined, timeZone: 'UTC' }); }; return S.months === 1 ? monthLabel(S.month) : f(a, a.getUTCFullYear() !== b.getUTCFullYear()) + ' – ' + f(b, true); }
 function monthStart(s) { return s.slice(0, 8) + '01'; }
 function monthEnd(s) { var d = D(monthStart(s)); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return iso(d); }
 function monthLabel(s) { return D(s).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
@@ -36,13 +38,13 @@ function mount(id, opts) {
   S.root = document.getElementById(id); if (!S.root) return;
   opts = opts || {}; S.me = opts.me || ''; S.editable = opts.canEdit !== false;
   if (!S.month) S.month = monthStart(todayIST());
-  try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; } catch (e) {}
-  S.root.innerHTML = '<div id="sc-bar"></div><div id="sc-sum" style="margin:10px 0"></div><div id="sc-grid" style="overflow:auto;max-height:72vh;border:1px solid #e2e8f0;border-radius:12px;background:#fff"></div><div id="sc-modal"></div>';
+  try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; var m = +localStorage.getItem('igi_sched_months'); if (m >= 1 && m <= 3) S.months = m; } catch (e) {}
+  S.root.innerHTML = '<div id="sc-bar"></div><div id="sc-sum" style="margin:10px 0"></div><div id="sc-grid" style="overflow:auto;max-height:82vh;border:1px solid #e2e8f0;border-radius:12px;background:#fff"></div><div id="sc-modal"></div>';
   if (S.view === 'centre') loadCentre(); else load();
 }
 
 function load() {
-  var from = monthStart(S.month), to = monthEnd(S.month);
+  var from = monthStart(S.month), to = monthEnd(addMonths(S.month, S.months - 1));
   document.getElementById('sc-grid').innerHTML = '<div class="sub" style="padding:16px">Loading schedule…</div>';
   call('schedGet', { from: from, to: to }, function (e, d) {
     if (e) { document.getElementById('sc-grid').innerHTML = '<div class="sub" style="padding:16px">Could not load the schedule: ' + esc(e.message) + '</div>'; return; }
@@ -164,8 +166,9 @@ function clashOf(items) {   // co-instructor support, and a short course inside 
 function drawBar() {
   var ins = S.data.instructors;
   var h = viewToggle() + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-    '<button style="' + BTN2 + '" onclick="IGISched.shift(-1)">◀</button><b style="min-width:140px;text-align:center;font-size:15px">' + esc(monthLabel(S.month)) + '</b><button style="' + BTN2 + '" onclick="IGISched.shift(1)">▶</button>' +
+    '<button style="' + BTN2 + '" onclick="IGISched.shift(-1)">◀</button><b style="min-width:170px;text-align:center;font-size:15px">' + esc(rangeLabel()) + '</b><button style="' + BTN2 + '" onclick="IGISched.shift(1)">▶</button>' +
     '<button style="' + BTN2 + '" onclick="IGISched.today()">This month</button>' +
+    '<select style="' + INP + ';width:auto" onchange="IGISched.months(this.value)">' + [1, 2, 3].map(function (n) { return '<option value="' + n + '"' + (n === S.months ? ' selected' : '') + '>Show ' + n + ' month' + (n > 1 ? 's' : '') + '</option>'; }).join('') + '</select>' +
     '<select style="' + INP + ';width:auto" onchange="IGISched.only(this.value)"><option value="">All instructors</option>' + ins.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (S.only === i.name ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join('') + '</select>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.weekends ? ' checked' : '') + ' onchange="IGISched.we(this.checked)"> Show Sat/Sun</label>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.showCo ? ' checked' : '') + ' onchange="IGISched.co(this.checked)"> Show co-instructors</label>' +
@@ -900,7 +903,7 @@ function colIndex(cols) {
 }
 function drawGrid() {
   var d = S.data, ds = days(), today = todayIST();
-  var cols = ds.map(function (x, i) { var w = dow(x); return { key: x, label: String(+x.slice(8)), sub: DOW[w].charAt(0), shade: w === 0 || w === 6, today: x === today, first: w === 1 && i > 0, group: monthLabel(S.month) }; });
+  var cols = ds.map(function (x, i) { var w = dow(x); return { key: x, label: String(+x.slice(8)), sub: DOW[w].charAt(0), shade: w === 0 || w === 6, today: x === today, first: w === 1 && i > 0, group: monthLabel(x) }; });
   var ix = colIndex(cols), byFull = {};
   d.instructors.forEach(function (i) { if (i.full_name) byFull[i.full_name.trim().toLowerCase()] = i.name; });
   var rows = shown().map(function (ins) { return { key: ins.name, label: ins.name, sub: ins.home_centre || '', items: [] }; }), rowBy = {};
@@ -930,9 +933,9 @@ function drawGrid() {
     push(r.instructor, r.start, r.end, { ctext: r.kind === 'Class' ? r.label : '', centre: r.centre, slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(entryText(r)), title: (r.kind === 'Class' && !live ? 'Old Excel sheet' : r.kind) + ': ' + entryText(r) + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
   });
   S.tl = { rows: rows, cols: cols, mode: 'inst' };
-  var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? 56 : 36, rows: rows, corner: 'Instructor' });
+  var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? (S.months > 1 ? 34 : 56) : (S.months === 3 ? 19 : S.months === 2 ? 26 : 36), rows: rows, corner: 'Instructor' });
   var clashes = rows.reduce(function (n, r) { return n + r.items.filter(function (i) { return i.clash; }).length; }, 0);
-  document.getElementById('sc-sum').innerHTML = legendHTML(false) + (clashes ? '<div style="margin-top:8px;color:#b91c1c;font-size:13px;font-weight:600">⚠ ' + clashes + ' bookings overlap this month (red outline).</div>' : '');
+  document.getElementById('sc-sum').innerHTML = legendHTML(false) + (clashes ? '<div style="margin-top:8px;color:#b91c1c;font-size:13px;font-weight:600">⚠ ' + clashes + ' bookings overlap in this view (red outline).</div>' : '');
 }
 function drawSummary() { }
 function tlEmpty(ev, ri) {
@@ -1029,9 +1032,11 @@ function drawSheet() {
   var h = '<table id="ssh" style="border-collapse:separate;border-spacing:0;table-layout:fixed;user-select:none;font-size:12px;width:' + (86 + S.sheet.cols.length * 104) + 'px"><colgroup><col style="width:86px">' + S.sheet.cols.map(function () { return '<col style="width:104px">'; }).join('') + '</colgroup><thead><tr><th style="' + TH + ';left:0;z-index:3;width:86px" rowspan="2">Date</th>' +
     ins.map(function (i) { return '<th colspan="2" style="' + TH + '">' + esc(i.name) + '</th>'; }).join('') + '</tr><tr>' +
     ins.map(function () { return '<th style="' + TH + ';top:22px;width:104px;font-weight:500;color:#64748b">1st half</th><th style="' + TH + ';top:22px;width:104px;font-weight:500;color:#64748b">2nd half</th>'; }).join('') + '</tr></thead><tbody>';
+  var lastM = '';
   ds.forEach(function (d, r) {
     var w = dow(d), we = w === 0 || w === 6;
-    h += '<tr><td style="position:sticky;left:0;z-index:1;background:' + (d === today ? '#fffbeb' : we ? '#f1f5f9' : '#fff') + ';border-bottom:1px solid #eef2f7;border-right:1px solid #e2e8f0;padding:3px 6px;font-weight:' + (d === today ? 800 : 600) + ';white-space:nowrap' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + DOW[w] + ' ' + fmt(d) + '</td>';
+    if (d.slice(0, 7) !== lastM) { if (lastM) h += '<tr><td colspan="' + (S.sheet.cols.length + 1) + '" style="position:sticky;left:0;background:#0f172a0d;padding:6px 8px;font-weight:800;font-size:12.5px;color:#0f172a;border-top:2px solid #94a3b8">' + esc(monthLabel(d)) + '</td></tr>'; lastM = d.slice(0, 7); }
+    h += '<tr><td style="position:sticky;left:0;z-index:1;background:' + (d === today ? '#fffbeb' : we ? '#f1f5f9' : '#fff') + ';border-bottom:1px solid #eef2f7;border-right:1px solid #e2e8f0;padding:2px 6px;font-weight:' + (d === today ? 800 : 600) + ';white-space:nowrap' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + DOW[w] + ' ' + fmt(d) + '</td>';
     S.sheet.cols.forEach(function (col, c) {
       var it = sheetCellItems(col.name, d, col.slot), cl = clashOf(it), first = it.filter(function (x) { return !x.co; })[0] || it[0];
       var f = first ? FAM[famOf(first.course || first.label, first.live || first.plan ? null : first.kind)] || FAM.OTHER : null;
@@ -1039,7 +1044,7 @@ function drawSheet() {
       if (first) { bg = first.plan ? '#fff' : f[0]; fg = f[2]; extra = first.plan ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-style:italic;' : first.live ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-weight:600;' : ''; }
       if (cl) { fg = '#b91c1c'; extra += 'font-weight:700;'; }
       var txt = it.map(sheetLabel).join(' / ');
-      h += '<td data-r="' + r + '" data-c="' + c + '" title="' + esc(txt) + '" style="background:' + bg + ';color:' + fg + ';' + extra + 'border-bottom:1px solid #eef2f7;border-right:1px solid ' + (c % 2 ? '#cbd5e1' : '#eef2f7') + ';padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:22px;cursor:cell' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + (cl ? '⚠ ' : '') + esc(txt) + '</td>';
+      h += '<td data-r="' + r + '" data-c="' + c + '" title="' + esc(txt) + '" style="background:' + bg + ';color:' + fg + ';' + extra + 'border-bottom:1px solid #eef2f7;border-right:1px solid ' + (c % 2 ? '#cbd5e1' : '#eef2f7') + ';padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:19px;cursor:cell' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + (cl ? '⚠ ' : '') + esc(txt) + '</td>';
     });
     h += '</tr>';
   });
@@ -1141,6 +1146,7 @@ window.IGISched = {
   shift: function (n) { var d = D(S.month); d.setUTCMonth(d.getUTCMonth() + n); S.month = iso(d); load(); },
   today: function () { S.month = monthStart(todayIST()); S.scrollToday = true; load(); },
   only: function (n) { S.only = n || null; draw(); },
+  months: function (n) { S.months = +n || 2; try { localStorage.setItem('igi_sched_months', S.months); } catch (e) {} load(); },
   we: function (on) { S.weekends = !!on; try { localStorage.setItem('igi_sched_we', on ? '1' : '0'); } catch (e) {} draw(); }
 };
 })();

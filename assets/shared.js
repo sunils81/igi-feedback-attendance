@@ -8602,7 +8602,7 @@ window.gasGet = (function () {
   }
   /* Planned batches (no batch code yet). rows[] inserts; id + rows[0] updates one plan. */
   function h_schedPlanSave(p, cb) {
-    var F = ['centre', 'course', 'slot', 'start_date', 'end_date', 'instructor', 'co_instructor', 'status', 'batch_code', 'series_id', 'note', 'created_by'];
+    var F = ['centre', 'course', 'slot', 'start_date', 'end_date', 'instructor', 'co_instructor', 'cover_instructor', 'cover_from', 'cover_until', 'status', 'batch_code', 'series_id', 'note', 'created_by'];
     var rows = (p.rows || []).map(function (r) { var o = {}; F.forEach(function (k) { if (r[k] !== undefined) o[k] = r[k] === '' ? null : r[k]; }); return o; })
       .filter(function (r) { return r.centre && r.course && r.slot && r.start_date && r.end_date; });
     if (!rows.length) { cb(null, { status: 'error', reason: 'empty' }); return; }

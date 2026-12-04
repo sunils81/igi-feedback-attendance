@@ -45,3 +45,8 @@ grant select, insert, update, delete on public.sched_plans to anon, authenticate
 create policy sched_plans_read on public.sched_plans for select to anon, authenticated using (public.app_is_staff());
 create policy sched_plans_write on public.sched_plans for all to anon, authenticated
   using (public.app_role() in ('Admin','AcademicHead')) with check (public.app_role() in ('Admin','AcademicHead'));
+
+-- 2026-12-04: a cover teacher for part of a planned batch.
+alter table public.sched_plans
+  add column if not exists cover_instructor text references public.sched_instructors(name) on update cascade,
+  add column if not exists cover_from date, add column if not exists cover_until date;

@@ -120,70 +120,16 @@ function drawBar() {
     '<button style="' + BTN2 + '" onclick="IGISched.today()">This month</button>' +
     '<select style="' + INP + ';width:auto" onchange="IGISched.only(this.value)"><option value="">All instructors</option>' + ins.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (S.only === i.name ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join('') + '</select>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.weekends ? ' checked' : '') + ' onchange="IGISched.we(this.checked)"> Show Sat/Sun</label>' +
+    '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.showCo ? ' checked' : '') + ' onchange="IGISched.co(this.checked)"> Show co-instructors</label>' +
     '<span style="flex:1"></span>' +
     (canEdit() ? '<button style="' + BTN + '" onclick="IGISched.planForm()">+ Plan a batch</button><button style="' + BTN2 + '" onclick="IGISched.assign()">+ Leave / event</button>' : '') +
     '<button style="' + BTN2 + '" onclick="IGISched.free()">🔍 Find a free instructor</button>' +
     '<button style="' + BTN2 + '" onclick="IGISched.exportX()">⬇ Excel</button>' +
     (canEdit() ? '<button style="' + BTN2 + '" onclick="IGISched.people()">👥 Instructors</button>' : '') + '</div>' +
-    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:#475569">' +
-    [['Live', '● Portal batch'], ['Co', '○ Co-instructor'], ['Plan', '◌ Planned batch (no code yet)'], ['Class', 'Planned class'], ['Leave', 'Leave'], ['Event', 'Event'], ['Training', 'Training'], ['Travel', 'Travel']].map(function (x) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + KC[x[0]][0] + ';border:1px solid #cbd5e1;vertical-align:-1px"></span> ' + x[1] + '</span>'; }).join('') +
-    '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;outline:2px solid #dc2626;vertical-align:-1px"></span> Clash</span><span>Click any cell to add or change.</span></div>';
+    '';
   document.getElementById('sc-bar').innerHTML = h;
 }
 
-function drawSummary() {
-  var ds = days().filter(function (d) { var w = dow(d); return w !== 0 && w !== 6; }), rows = [], clashes = 0, idle = [];
-  shown().forEach(function (i) {
-    var teach = 0, leave = 0, freeSlots = 0;
-    ds.forEach(function (d) {
-      var c = S.cells[i.name][d] || { AM: [], PM: [], FULL: [] };
-      ['AM', 'PM'].forEach(function (s) {
-        var it = c[s].concat(c.FULL);
-        if (clashOf(c[s].concat(c.FULL))) clashes++;
-        if (!it.length) freeSlots++;
-        else if (it.some(function (x) { return x.kind === 'Leave'; })) leave++;
-        else teach++;
-      });
-    });
-    rows.push([i.name, teach / 2, leave / 2, freeSlots / 2]);
-    if (freeSlots >= ds.length) idle.push(i.name);
-  });
-  var h = '<div style="display:flex;gap:8px;flex-wrap:wrap">' + rows.map(function (r) {
-    return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:6px 10px;font-size:12px;background:#f8fafc;cursor:pointer" onclick="IGISched.only(\'' + esc(r[0]) + '\')"><b>' + esc(r[0]) + '</b><br><span style="color:#1e3a8a">' + r[1] + 'd busy</span> · <span style="color:#991b1b">' + r[2] + 'd leave</span> · <span style="color:#166534">' + r[3] + 'd free</span></div>';
-  }).join('') + '</div>';
-  if (clashes) h += '<div style="margin-top:8px;color:#b91c1c;font-size:13px;font-weight:600">⚠ ' + clashes + ' half-day clash' + (clashes > 1 ? 'es' : '') + ' this month — look for the red outlines.</div>';
-  document.getElementById('sc-sum').innerHTML = h;
-}
-
-function drawGrid() {
-  var ins = shown(), ds = days(), today = todayIST();
-  var TH = 'position:sticky;top:0;height:42px;box-sizing:border-box;background:#f1f5f9;color:#0f172a;font-size:12px;padding:6px 4px;z-index:2;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0';
-  var h = '<table style="border-collapse:separate;border-spacing:0;min-width:100%;table-layout:fixed"><thead><tr><th style="' + TH + ';left:0;z-index:3;width:92px">Date</th>' +
-    ins.map(function (i) { return '<th colspan="2" style="' + TH + ';width:' + (S.only ? 420 : 210) + 'px">' + esc(i.name) + (i.home_centre ? '<div style="font-weight:400;font-size:10.5px;opacity:.7">' + esc(i.home_centre) + '</div>' : '') + '</th>'; }).join('') + '</tr>' +
-    '<tr><th style="' + TH + ';top:42px;left:0;z-index:3;font-weight:400;font-size:10.5px;background:#f8fafc"></th>' + ins.map(function () { return '<th style="' + TH + ';top:42px;background:#f8fafc;font-weight:400;font-size:10.5px">1st half</th><th style="' + TH + ';top:42px;background:#f8fafc;font-weight:400;font-size:10.5px">2nd half</th>'; }).join('') + '</tr></thead><tbody>';
-  ds.forEach(function (d) {
-    var w = dow(d), we = w === 0 || w === 6, isT = d === today, wkStart = w === 1;
-    var bg = isT ? '#fffbeb' : we ? '#f1f5f9' : '#fff';
-    var TD = 'border-bottom:1px solid #eef2f7;border-right:1px solid #eef2f7;padding:2px 3px;vertical-align:top;height:26px;background:' + bg + (wkStart ? ';border-top:2px solid #cbd5e1' : '');
-    h += '<tr><td style="' + TD + ';position:sticky;left:0;z-index:1;font-size:12px;font-weight:' + (isT ? 800 : 600) + ';white-space:nowrap">' + DOW[w] + ' ' + fmt(d) + (isT ? ' •' : '') + '</td>';
-    ins.forEach(function (i) {
-      var c = S.cells[i.name][d] || { AM: [], PM: [], FULL: [] };
-      var a = "IGISched.cell('" + esc(i.name) + "','" + d + "',";
-      if (c.FULL.length && !c.AM.length && !c.PM.length) {
-        h += '<td colspan="2" style="' + TD + ';cursor:pointer" onclick="' + a + "'FULL')\">" + c.FULL.map(function (x) { return chip(x, clashOf(c.FULL)); }).join('') + '</td>';
-      } else {
-        ['AM', 'PM'].forEach(function (s) {
-          var it = c[s].concat(c.FULL), cl = clashOf(it);
-          h += '<td style="' + TD + ';cursor:pointer" onclick="' + a + "'" + s + "')\">" + it.map(function (x) { return chip(x, cl); }).join('') + '</td>';
-        });
-      }
-    });
-    h += '</tr>';
-  });
-  h += '</tbody></table>';
-  var g = document.getElementById('sc-grid'); g.innerHTML = h;
-  var tr = g.querySelector('td[style*="#fffbeb"]'); if (tr && S.scrollToday) { S.scrollToday = false; g.scrollTop = Math.max(0, tr.parentNode.offsetTop - 80); }
-}
 function draw() { drawBar(); drawSummary(); drawGrid(); }
 
 /* ── modal ── */
@@ -423,8 +369,9 @@ function planForm(o) {
     if (S.convertIds) h += '<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12.5px"><input type="checkbox" id="spf-conv" checked> Remove the matching ' + S.convertIds.length + ' day(s) from the old Excel sheet so they are not counted twice</label>';
   }
   h += '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button style="' + BTN + '" onclick="IGISched.planSave(' + (pl ? pl.id : 'null') + ')">' + (pl ? 'Save plan' : 'Add plan') + '</button>' +
+    (pl && !pl.matched && pl.status !== 'Created' ? '<button style="' + BTN + ';background:#4f46e5" onclick="IGISched.createFromPlan(' + pl.id + ')">🏗 Create batch in portal</button>' : '') +
     (pl ? '<button style="' + BTN2 + '" onclick="IGISched.planDel([' + pl.id + '])">Delete this plan</button>' + (pl.series_id ? '<button style="' + BTN2 + '" onclick="IGISched.planDelSeries(\'' + esc(pl.series_id) + '\',\'' + pl.start_date + '\')">Delete this and later repeats</button>' : '') : '') + '</div>' +
-    '<div class="sub" style="margin-top:8px">No batch code is needed. When the counsellor creates the real batch (same centre and course, starting within two weeks), this plan steps aside automatically.</div>';
+    '<div id="spf-create"></div><div class="sub" style="margin-top:8px">No batch code is needed. When the counsellor creates the real batch (same centre and course, starting within two weeks), this plan steps aside automatically.</div>';
   modal(pl ? 'Edit planned batch' : 'Plan a future batch', h);
   if (!pl) pfPair();
 }
@@ -528,7 +475,7 @@ function loadCentre() {
 function drawCentreBar() {
   document.getElementById('sc-bar').innerHTML = viewToggle() + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px">From <input type="month" style="' + INP + ';width:auto" value="' + S.cvFrom + '" onchange="IGISched.cvRange(this.value,null)"> to <input type="month" style="' + INP + ';width:auto" value="' + S.cvTo + '" onchange="IGISched.cvRange(null,this.value)"><span style="flex:1"></span>' +
     (canEdit() ? '<button style="' + BTN + '" onclick="IGISched.planForm()">+ Plan a batch</button>' : '') + '<button style="' + BTN2 + '" onclick="IGISched.cvExport()">⬇ Excel</button></div>' +
-    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:#475569">' + [['Live', '● Portal batch'], ['Plan', '◌ Planned batch'], ['Sheet', 'From the old Excel sheet (click to turn into a plan)']].map(function (x) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + KC[x[0]][0] + ';border:1px solid #cbd5e1;vertical-align:-1px"></span> ' + x[1] + '</span>'; }).join('') + '<span>▶ = first week · ⚠ = no instructor yet · red outline = instructor double-booked. Click an empty cell to plan a batch there.</span></div>';
+    '';
 }
 function cvItems() {
   var d = S.cv.data, items = [], byFull = {};
@@ -557,39 +504,6 @@ function busyClash(name, slot, start, end, selfId) {
   }
   return false;
 }
-function drawCentre() {
-  var items = cvItems(); S.cv.items = items;
-  var weeks = []; for (var w = S.cv.from; w <= S.cv.to; w = addDays(w, 7)) weeks.push(w);
-  var TH = 'position:sticky;top:0;background:#f1f5f9;color:#0f172a;font-size:12px;padding:8px 4px;z-index:2;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0';
-  var plans = 0, unassigned = 0, clashes = 0;
-  var h = '<table style="border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:' + (100 + CENTRES.length * 150) + 'px"><thead><tr><th style="' + TH + ';left:0;z-index:3;width:100px">Week of</th>' + CENTRES.map(function (c) { return '<th style="' + TH + ';width:150px">' + c + '</th>'; }).join('') + '</tr></thead><tbody>';
-  var today = todayIST();
-  weeks.forEach(function (wk) {
-    var fri = addDays(wk, 4), isNow = today >= wk && today <= addDays(wk, 6), first = wk.slice(8) <= '07';
-    var TD = 'border-bottom:1px solid #eef2f7;border-right:1px solid #eef2f7;padding:3px;vertical-align:top;background:' + (isNow ? '#fffbeb' : '#fff') + (first ? ';border-top:2px solid #cbd5e1' : '');
-    h += '<tr><td style="' + TD + ';position:sticky;left:0;z-index:1;font-size:12px;font-weight:600;white-space:nowrap">' + fmt(wk) + (first ? '<div style="font-size:10.5px;color:#64748b;font-weight:400">' + D(wk).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) + '</div>' : '') + '</td>';
-    CENTRES.forEach(function (c) {
-      var here = items.map(function (x, i) { x.ix = i; return x; }).filter(function (x) { return x.centre === c && x.start <= fri && x.end >= wk; });
-      here.sort(function (a, b) { return a.slot < b.slot ? -1 : 1; });
-      h += '<td style="' + TD + ';cursor:' + (canEdit() ? 'pointer' : 'default') + '" onclick="if(event.target===this)IGISched.planForm({centre:\'' + c + '\',start:\'' + wk + '\'})">' + here.map(function (x) {
-        var k = KC[x.type], starts = x.start >= wk && x.start <= addDays(wk, 6);
-        var cl = x.ins && x.type !== 'Sheet' && busyClash(x.ins, x.slot, x.start > wk ? x.start : wk, x.end < fri ? x.end : fri);
-        if (starts && x.type === 'Plan') { plans++; if (!x.ins) unassigned++; }
-        if (cl && starts) clashes++;
-        var edge = x.type === 'Plan' ? 'border-left:3px dashed #f97316;' : x.type === 'Live' ? 'border-left:3px solid #4f46e5;' : 'border-left:3px dotted #93c5fd;';
-        var title = (x.type === 'Live' ? x.code + ' · ' : x.type === 'Plan' ? 'Planned · ' + x.status + ' · ' : 'Old Excel sheet · ') + x.course + ' · ' + (x.slot === 'AM' ? 'First half' : x.slot === 'PM' ? 'Second half' : 'Full day') + ' · ' + fmt(x.start) + '–' + fmt(x.end) + ' · ' + (x.ins || 'no instructor');
-        return '<div title="' + esc(title) + '" onclick="IGISched.cvClick(' + x.ix + ')" style="' + edge + 'background:' + k[0] + ';color:' + k[1] + ';border-radius:6px;padding:2px 5px;margin:1px 0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;opacity:' + (starts ? 1 : .75) + ';font-weight:' + (starts ? 700 : 500) + (cl ? ';outline:2px solid #dc2626;outline-offset:-1px' : '') + '">' + (starts ? '▶ ' : '') + esc(x.type === 'Sheet' ? x.short : x.short) + ' · ' + (x.slot === 'FULL' ? 'Full' : x.slot) + ' · ' + (x.ins ? esc(x.ins) : '<span style="color:#b45309">⚠ none</span>') + '</div>';
-      }).join('') + '</td>';
-    });
-    h += '</tr>';
-  });
-  h += '</tbody></table>';
-  document.getElementById('sc-grid').innerHTML = h;
-  document.getElementById('sc-sum').innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px">' +
-    '<span style="background:#fff7ed;color:#9a3412;border-radius:8px;padding:5px 10px"><b>' + plans + '</b> planned batches in this period</span>' +
-    '<span style="background:' + (unassigned ? '#fef3c7' : '#f0fdf4') + ';border-radius:8px;padding:5px 10px"><b>' + unassigned + '</b> without an instructor</span>' +
-    '<span style="background:' + (clashes ? '#fee2e2' : '#f0fdf4') + ';border-radius:8px;padding:5px 10px"><b>' + clashes + '</b> with an instructor clash</span></div>';
-}
 function cvClick(ix) {
   var x = S.cv.items[ix]; if (!x) return;
   if (x.type === 'Plan') return planForm({ id: x.id });
@@ -614,8 +528,280 @@ function cvExport() {
   XLSX.writeFile(wb, 'IGI_Timetable_' + S.cvFrom + '_to_' + S.cvTo + '.xlsx');
 }
 
+
+/* ── Create the real batch from a plan (2026-12-04, per Sunil) ───────────────────────────────────────
+   Same calls the counsellor's Create Batch form makes (getBatchCode → createBatch → assignInstructor,
+   then saveCoInstructor as joint teaching), so the batch is indistinguishable from one a counsellor made.
+   Created as same-centre, so it is confirmed at once. The plan is then marked Created with the code. */
+var PORTAL = { 'DG': 'Diamond Graduate', 'CSG': 'Colored Stone Graduate', 'DG-FT': 'Diamond Graduate', 'CSG-FT': 'Colored Stone Graduate',
+  'PDG': 'Polished Diamond Grading', 'SDA': 'Small Diamond Assortment', 'RDG': 'Rough Diamond Graduate', 'iRES': 'Identification of RES',
+  'PRL': 'Pearl Grading', 'JP': 'JewelPad Design', 'JPO': 'JewelPad Online', 'JDM': 'Jewelry Design Manual', 'JDC': 'CAD Design',
+  'JBE': 'Jewelry Business Essentials', 'GEM-F': 'Gem-A Foundation', 'GEM-D': 'Gem-A Diploma', 'CORP': 'Corporate Programs' };
+function portalCourse(pl) {
+  var sh = shortOf(pl.course);
+  if (sh === 'NAV') return pl.slot === 'FULL' ? 'Navratna Masterclass (5 Full Days)' : 'Navratna Masterclass (10 Half Days)';
+  return PORTAL[sh] || null;
+}
+function fullName(short) { var i = (S.data.instructors || []).filter(function (x) { return x.name === short; })[0]; return i && i.full_name; }
+function createFromPlan(id) {
+  var pl = findPlan(id); if (!pl) return toast('Plan not found. Refresh and try again.', 'error');
+  var box = document.getElementById('spf-create'); if (!box) return;
+  var course = portalCourse(pl);
+  if (!course) { box.innerHTML = '<div style="color:#b91c1c;font-size:13px;margin-top:8px">' + esc(pl.course) + ' is not a single portal course. For GG, plan and create the DG and CSG batches separately.</div>'; return; }
+  if (!pl.instructor || !fullName(pl.instructor)) { box.innerHTML = '<div style="color:#b91c1c;font-size:13px;margin-top:8px">Pick an instructor (with a portal name under 👥 Instructors) and save the plan first. The portal needs an instructor on every batch.</div>'; return; }
+  var d = D(pl.start_date), month = d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase() + String(d.getUTCFullYear()).slice(2);
+  box.innerHTML = '<div class="sub" style="margin-top:8px">Getting the next batch code…</div>';
+  gasGet({ action: 'getBatchCode', centre: pl.centre, course: course, month: month }, function (e, r) {
+    var code = (!e && r && r.batchCode) || '';
+    var cs = (S.data.counsellors || []), mine = cs.filter(function (c) { return String(c.centres || '').indexOf(pl.centre) >= 0; });
+    var opts = (mine.length ? mine : cs).map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('') + (mine.length ? '<option disabled>──────────</option>' + cs.filter(function (c) { return mine.indexOf(c) < 0; }).map(function (c) { return '<option>' + esc(c.name) + '</option>'; }).join('') : '');
+    var type = pl.slot === 'FULL' ? 'Full Day' : 'Half Day', slot = pl.slot === 'AM' ? 'First Half' : pl.slot === 'PM' ? 'Second Half' : 'Full Day';
+    box.innerHTML = '<div style="border:1.5px solid #4f46e5;background:#eef2ff;border-radius:12px;padding:12px;margin-top:10px;font-size:13px">' +
+      '<b>Create this batch in the portal</b><div style="margin:6px 0 8px;color:#334155">' + esc(course) + ' · ' + type + ' · ' + slot + ' · ' + esc(pl.centre) + '<br>' + fmt(pl.start_date) + ' to ' + fmt(pl.end_date) + ' · ' + esc(fullName(pl.instructor)) + (pl.co_instructor && fullName(pl.co_instructor) ? ' with ' + esc(fullName(pl.co_instructor)) + ' (joint)' : '') + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>Batch code<input id="spc-code" style="' + INP + '" value="' + esc(code) + '"></label><label>Counsellor<select id="spc-cn" style="' + INP + '">' + opts + '</select></label></div>' +
+      '<div style="margin-top:8px;color:#475569;font-size:12px">It appears in the counsellor\'s batches straight away and students can be enrolled. Sessions start on the start date.</div>' +
+      '<div style="margin-top:10px"><button id="spc-go" style="' + BTN + '" onclick="IGISched.createGo(' + pl.id + ')">Create batch</button></div></div>';
+  });
+}
+function createGo(id) {
+  var pl = findPlan(id), code = document.getElementById('spc-code').value.trim().toUpperCase(), cn = document.getElementById('spc-cn').value, btn = document.getElementById('spc-go');
+  if (!pl || !code) return toast('A batch code is needed', 'error');
+  if (!/^[A-Z0-9-]{6,30}$/.test(code)) return toast('The batch code can only have letters, numbers and dashes', 'error');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  var ins = fullName(pl.instructor), co = pl.co_instructor ? fullName(pl.co_instructor) : '';
+  var p = { action: 'createBatch', batchCode: code, centre: pl.centre, course: portalCourse(pl), type: pl.slot === 'FULL' ? 'Full Day' : 'Half Day',
+    batchSlot: pl.slot === 'AM' ? 'First Half' : pl.slot === 'PM' ? 'Second Half' : 'Full Day', startDate: pl.start_date, endDate: pl.end_date,
+    counselorName: cn, instructor: ins, coInstructor: '', createdByCentre: pl.centre, createdByCounselor: S.me || 'Admin' };
+  if (shortOf(pl.course) === 'JBE') p.visitDay = 3;
+  gasGet(p, function (e, d) {
+    if (e || !d || d.status !== 'ok') { btn.disabled = false; btn.textContent = 'Create batch'; return toast(d && d.reason === 'batch_exists' ? 'That batch code already exists. Change it (e.g. add -B) and try again.' : 'Could not create the batch: ' + ((d && d.reason) || e), 'error'); }
+    gasGet({ action: 'assignInstructor', batchCode: code, instructor: ins }, function () {
+      var finish = function () {
+        call('schedPlanSave', { id: pl.id, rows: [{ centre: pl.centre, course: pl.course, slot: pl.slot, start_date: pl.start_date, end_date: pl.end_date, instructor: pl.instructor, co_instructor: pl.co_instructor, status: 'Created', batch_code: code, note: pl.note }] }, function () {
+          toast('Batch ' + code + ' created'); close(); refresh();
+        });
+      };
+      if (co) gasGet({ action: 'saveCoInstructor', batchCode: code, coInstructor: co, coInstructorMode: 'joint' }, finish); else finish();
+    });
+  });
+}
+
+
+/* ── Timeline rendering (2026-12-04 rev 3, per Sunil: the per-day chips were confusing) ─────────────
+   Each batch, plan, leave or event is ONE bar across its dates. Colour = course (DG blue, CSG green,
+   other courses purple, leave red, events amber). Style = source: solid = real portal batch,
+   dashed white = planned batch, dotted pale = from the old Excel sheet. Each row has a First-half
+   lane on top and a Second-half lane below; a full-day item spans both. Overlaps stack and turn red. */
+var FAM = {
+  DG: ['#dbeafe', '#2563eb', '#1e3a8a'], CSG: ['#dcfce7', '#16a34a', '#14532d'], OTHER: ['#f3e8ff', '#9333ea', '#581c87'],
+  Leave: ['#fee2e2', '#ef4444', '#7f1d1d'], Event: ['#fef9c3', '#ca8a04', '#713f12'], Training: ['#fef9c3', '#ca8a04', '#713f12'], Travel: ['#fef9c3', '#ca8a04', '#713f12'], Other: ['#f1f5f9', '#64748b', '#334155']
+};
+var LANE = 24, GAP = 3;
+function famOf(text, kind) {
+  if (kind && kind !== 'Class' && FAM[kind]) return kind;
+  var u = String(text || '').toUpperCase();
+  if (/\bCS[GP]\b|COLOU?RED STONE|\bCOL\b|-COL-/.test(u)) return 'CSG';
+  if (/\bDG\b|DIAMOND GRADUATE|-DG-|-DIA-/.test(u)) return 'DG';
+  return 'OTHER';
+}
+function barStyle(it) {
+  var f = FAM[it.fam] || FAM.OTHER, s;
+  if (it.src === 'plan') s = 'background:#fff;border:1.5px dashed ' + f[1] + ';color:' + f[2] + ';';
+  else if (it.src === 'sheet') s = 'background:' + f[0] + ';border:1.5px dotted ' + f[1] + ';color:' + f[2] + ';opacity:.8;';
+  else s = 'background:' + f[0] + ';border:1px solid ' + f[1] + ';border-left:4px solid ' + f[1] + ';color:' + f[2] + ';';
+  if (it.co) s += 'opacity:.55;';
+  if (it.clash) s += 'box-shadow:0 0 0 2px #dc2626;';
+  return s;
+}
+/* place items into tracks; each track = AM line + PM line; FULL needs both */
+function stack(items) {
+  var tracks = [];
+  items.sort(function (a, b) { return a.a - b.a || (b.z - b.a) - (a.z - a.a); });
+  items.forEach(function (it) {
+    var need = it.slot === 'FULL' ? ['AM', 'PM'] : [it.slot];
+    for (var t = 0; ; t++) {
+      var tr = tracks[t] || (tracks[t] = { AM: [], PM: [] });
+      var ok = need.every(function (l) { return tr[l].every(function (o) { return o.z < it.a || o.a > it.z; }); });
+      if (ok) { need.forEach(function (l) { tr[l].push(it); }); it.track = t; return; }
+    }
+  });
+  /* clash = overlaps another primary (non co-instructor) item in the same half */
+  items.forEach(function (it) {
+    if (it.co) return;
+    it.clash = items.some(function (o) {
+      if (o === it || o.co || o.z < it.a || o.a > it.z) return false;
+      return o.slot === 'FULL' || it.slot === 'FULL' || o.slot === it.slot;
+    });
+  });
+  return Math.max(1, tracks.length);
+}
+function renderTimeline(opts) {
+  /* opts: cols [{key,label,sub,shade,today,first}], colW, rows [{key,label,sub,items:[{a,z,slot,text,title,src,fam,co,click}]}], onEmpty(rowKey,colIdx,slot) name */
+  var W = opts.colW, n = opts.cols.length, LW = 132;
+  var h = '<div style="position:relative;min-width:' + (LW + n * W) + 'px">';
+  /* header */
+  /* month band: one block per run of columns sharing a month */
+  var groups = []; opts.cols.forEach(function (c) { var g = c.group || ''; if (groups.length && groups[groups.length - 1].g === g) groups[groups.length - 1].n++; else groups.push({ g: g, n: 1 }); });
+  h += '<div style="position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #e2e8f0"><div style="display:flex"><div style="width:' + LW + 'px;flex:none;position:sticky;left:0;background:#fff;z-index:6"></div>' +
+    groups.map(function (g, gi) { return '<div style="width:' + g.n * W + 'px;flex:none;box-sizing:border-box;padding:5px 6px 0;font-size:11.5px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;' + (gi ? 'border-left:1.5px solid #94a3b8' : '') + '">' + esc(g.g) + '</div>'; }).join('') + '</div>';
+  h += '<div style="display:flex"><div style="width:' + LW + 'px;flex:none;position:sticky;left:0;background:#fff;z-index:6;padding:2px 8px 6px;font-size:11px;color:#64748b;display:flex;align-items:flex-end">' + esc(opts.corner || '') + '</div>';
+  opts.cols.forEach(function (c) {
+    h += '<div style="width:' + W + 'px;flex:none;text-align:center;font-size:10.5px;line-height:1.25;padding:4px 0;color:' + (c.today ? '#b45309' : '#475569') + ';font-weight:' + (c.today ? 800 : 500) + ';background:' + (c.today ? '#fffbeb' : c.shade ? '#f8fafc' : '#fff') + (c.first ? ';border-left:1.5px solid #94a3b8' : '') + '">' + esc(c.label) + '<div style="color:#94a3b8">' + esc(c.sub || '') + '</div></div>';
+  });
+  h += '</div></div>';
+  /* rows */
+  opts.rows.forEach(function (r, ri) {
+    var tracks = stack(r.items), H = tracks * (2 * LANE + GAP) + 6;
+    h += '<div style="display:flex;border-bottom:1px solid #eef2f7;background:' + (ri % 2 ? '#fcfdff' : '#fff') + '">' +
+      '<div style="width:' + LW + 'px;flex:none;position:sticky;left:0;z-index:3;background:inherit;padding:6px 8px;border-right:1px solid #e2e8f0"><div style="font-weight:700;font-size:13px;color:#0f172a">' + esc(r.label) + '</div><div style="font-size:11px;color:#64748b">' + esc(r.sub || '') + '</div>' +
+      '<div style="font-size:9.5px;color:#94a3b8;margin-top:2px">1st half ▸<br>2nd half ▸</div></div>' +
+      '<div style="position:relative;height:' + H + 'px;width:' + (n * W) + 'px;flex:none;cursor:' + (canEdit() ? 'copy' : 'default') + '" onclick="IGISched.tlEmpty(event,' + ri + ')">';
+    opts.cols.forEach(function (c, ci) { if (c.shade || c.today || c.first) h += '<div style="position:absolute;top:0;bottom:0;left:' + ci * W + 'px;width:' + W + 'px;background:' + (c.today ? '#fffbeb' : c.shade ? '#f8fafc' : 'transparent') + (c.first ? ';border-left:1.5px solid #cbd5e1' : '') + ';pointer-events:none"></div>'; });
+    for (var t = 0; t < tracks; t++) h += '<div style="position:absolute;left:0;right:0;top:' + (3 + t * (2 * LANE + GAP) + LANE) + 'px;border-top:1px dashed #eef2f7;pointer-events:none"></div>';
+    r.items.forEach(function (it, ii) {
+      var top = 3 + it.track * (2 * LANE + GAP) + (it.slot === 'PM' ? LANE : 0), hh = (it.slot === 'FULL' ? 2 * LANE : LANE) - 3;
+      h += '<div title="' + esc(it.title) + '" onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')" style="position:absolute;left:' + (it.a * W + 1) + 'px;width:' + ((it.z - it.a + 1) * W - 3) + 'px;top:' + top + 'px;height:' + hh + 'px;border-radius:6px;box-sizing:border-box;padding:0 6px;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;cursor:pointer;' + barStyle(it) + '">' + it.text + '</div>';
+    });
+    h += '</div></div>';
+  });
+  return h + '</div>';
+}
+
+/* ── instructor month view ── */
+function legendHTML(centreView) {
+  var sw = function (f, src, label) { return '<span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:26px;height:12px;border-radius:3px;' + barStyle({ fam: f, src: src }) + '"></span>' + label + '</span>'; };
+  return '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px;color:#334155">' +
+    sw('DG', 'live', 'Diamond Graduate') + sw('CSG', 'live', 'Colored Stone') + sw('OTHER', 'live', 'Other course') + (centreView ? '' : sw('Leave', 'live', 'Leave') + sw('Event', 'live', 'Event / training / travel')) +
+    '<span style="color:#94a3b8">|</span>' + sw('DG', 'live', 'Real batch') + sw('DG', 'plan', 'Planned (no code yet)') + sw('DG', 'sheet', 'From old Excel sheet') +
+    '<span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:26px;height:12px;border-radius:3px;background:#fff;box-shadow:0 0 0 2px #dc2626"></span>Double-booked</span></div>';
+}
+function runsOf(entries) {
+  var runs = [], by = {};
+  entries.slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; }).forEach(function (e) {
+    if (e.hidden) return;
+    var k = e.instructor + '|' + e.label + '|' + e.slot + '|' + e.kind, r = by[k];
+    if (r && addDays(r.end, 4) >= e.day && nextWork(r.end) >= e.day) { r.end = e.day; r.ids.push(e.id); return; }
+    r = by[k] = { instructor: e.instructor, label: e.label, slot: e.slot, kind: e.kind, start: e.day, end: e.day, ids: [e.id], note: e.note, source: e.source };
+    runs.push(r);
+  });
+  return runs;
+}
+function nextWork(d) { var n = addDays(d, 1); while (dow(n) === 0 || dow(n) === 6) n = addDays(n, 1); return n; }
+function colIndex(cols) {
+  var map = {}; cols.forEach(function (c, i) { map[c.key] = i; });
+  return function (a, z) {
+    var s = a < cols[0].key ? cols[0].key : a, e = z > cols[cols.length - 1].key ? cols[cols.length - 1].key : z;
+    while (map[s] === undefined && s <= e) s = addDays(s, 1);
+    while (map[e] === undefined && e >= s) e = addDays(e, -1);
+    return s > e ? null : [map[s], map[e]];
+  };
+}
+function drawGrid() {
+  var d = S.data, ds = days(), today = todayIST();
+  var cols = ds.map(function (x, i) { var w = dow(x); return { key: x, label: String(+x.slice(8)), sub: DOW[w].charAt(0), shade: w === 0 || w === 6, today: x === today, first: w === 1 && i > 0, group: monthLabel(S.month) }; });
+  var ix = colIndex(cols), byFull = {};
+  d.instructors.forEach(function (i) { if (i.full_name) byFull[i.full_name.trim().toLowerCase()] = i.name; });
+  var rows = shown().map(function (ins) { return { key: ins.name, label: ins.name, sub: ins.home_centre || '', items: [] }; }), rowBy = {};
+  rows.forEach(function (r) { rowBy[r.key] = r; });
+  function push(name, a, z, it) { var r = rowBy[name], p = r && ix(a, z); if (!p) return; it.a = p[0]; it.z = p[1]; r.items.push(it); }
+  d.batches.forEach(function (b) {
+    var slot = SLOT[b.batch_slot] || 'FULL', sh = shortOf(b.course), end = b.end_date || addDays(b.start_date, 41);
+    var main = byFull[String(b.instructor || '').trim().toLowerCase()];
+    var tt = b.batch_code + ' · ' + b.course + ' · ' + b.centre + ' · ' + fmt(b.start_date) + '–' + fmt(end);
+    if (main) push(main, b.start_date, end, { slot: slot, src: 'live', fam: famOf(b.course), text: '<b>' + esc(sh) + '</b> ' + esc(b.centre), title: tt, info: { live: b } });
+    var co = b.co_instructor && byFull[String(b.co_instructor).trim().toLowerCase()];
+    if (co && co !== main && S.showCo) push(co, b.co_instructor_from || b.start_date, b.co_instructor_until || end, { co: true, slot: slot, src: 'live', fam: famOf(b.course), text: 'co · ' + esc(sh) + ' ' + esc(b.centre), title: 'Co-instructor (' + (b.co_instructor_mode || 'cover') + ') · ' + tt, info: { live: b } });
+  });
+  (d.plans || []).forEach(function (p) {
+    if (p.matched) return;
+    var t = (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + esc(p.centre) + ' <i style="font-weight:400">plan</i>';
+    var tt = 'Planned · ' + p.status + ' · ' + p.course + ' · ' + p.centre + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + (p.note ? ' · ' + p.note : '');
+    if (p.instructor) push(p.instructor, p.start_date, p.end_date, { slot: p.slot, src: 'plan', fam: famOf(p.course), text: t, title: tt, info: { plan: p.id } });
+    if (p.co_instructor && S.showCo) push(p.co_instructor, p.start_date, p.end_date, { co: true, slot: p.slot, src: 'plan', fam: famOf(p.course), text: 'co · ' + t, title: tt, info: { plan: p.id } });
+  });
+  runsOf(d.entries).forEach(function (r) {
+    var live = r.source !== 'excel';
+    push(r.instructor, r.start, r.end, { slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(r.label), title: (r.kind === 'Class' ? 'Old Excel sheet' : r.kind) + ': ' + r.label + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
+  });
+  S.tl = { rows: rows, cols: cols, mode: 'inst' };
+  var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? 56 : 36, rows: rows, corner: 'Instructor' });
+  var clashes = rows.reduce(function (n, r) { return n + r.items.filter(function (i) { return i.clash; }).length; }, 0);
+  document.getElementById('sc-sum').innerHTML = legendHTML(false) + (clashes ? '<div style="margin-top:8px;color:#b91c1c;font-size:13px;font-weight:600">⚠ ' + clashes + ' bookings overlap this month (red outline).</div>' : '');
+}
+function drawSummary() { }
+function tlEmpty(ev, ri) {
+  if (!canEdit() || !S.tl) return;
+  var r = S.tl.rows[ri], box = ev.currentTarget.getBoundingClientRect(), x = ev.clientX - box.left, y = ev.clientY - box.top;
+  var W = box.width / S.tl.cols.length, ci = Math.max(0, Math.min(S.tl.cols.length - 1, Math.floor(x / W))), c = S.tl.cols[ci];
+  var slot = (y % (2 * LANE + GAP)) < LANE + 3 ? 'AM' : 'PM';
+  if (S.tl.mode === 'centre') planForm({ centre: r.key, start: c.key, slot: slot });
+  else cellOpen(r.key, c.key, slot);
+}
+function tlClick(ri, ii) {
+  var it = S.tl.rows[ri].items[ii], inf = it.info || {};
+  if (inf.plan) return planForm({ id: inf.plan });
+  if (inf.live) {
+    var b = inf.live;
+    return modal('Portal batch ' + esc(b.batch_code), '<div style="font-size:13.5px;line-height:1.7">' + esc(b.course) + ' · ' + esc(b.batch_slot) + '<br>' + esc(b.centre) + ' · ' + fmt(b.start_date) + ' to ' + (b.end_date ? fmt(b.end_date) : 'open') + '<br>Instructor: <b>' + esc(b.instructor || '—') + '</b>' + (b.co_instructor ? '<br>Co-instructor: ' + esc(b.co_instructor) + ' (' + esc(b.co_instructor_mode || 'cover') + ')' : '') + '</div><div class="sub" style="margin-top:10px">This is a real batch. Change its instructor or dates on the batch itself (counsellor portal → My Batches).</div>');
+  }
+  if (inf.entry) {
+    var e = inf.entry;
+    if (S.tl.mode === 'centre') return cvSheet(e);
+    return cellOpen(e.instructor, e.start, e.slot);
+  }
+}
+
+/* ── centre timetable: centres down, weeks across ── */
+function drawCentre() {
+  var d = S.cv.data, today = todayIST(), cols = [], lastM = '';
+  for (var w = S.cv.from; w <= S.cv.to; w = addDays(w, 7)) {
+    var m = w.slice(0, 7), first = m !== lastM; lastM = m;
+    cols.push({ key: w, label: String(+w.slice(8)), sub: '', first: first && cols.length > 0, today: today >= w && today <= addDays(w, 6), group: D(w).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) });
+  }
+  var map = {}; cols.forEach(function (c, i) { map[c.key] = i; });
+  var ix = function (a, z) { var s = Math.max(0, map[mondayOf(a)] === undefined ? (a < cols[0].key ? 0 : -1) : map[mondayOf(a)]); var e = map[mondayOf(z)] === undefined ? (z > cols[cols.length - 1].key ? cols.length - 1 : -1) : map[mondayOf(z)]; return s < 0 || e < 0 || s > e ? null : [s, e]; };
+  var byFull = {}; d.instructors.forEach(function (i) { if (i.full_name) byFull[i.full_name.trim().toLowerCase()] = i.name; });
+  var rows = CENTRES.map(function (c) { return { key: c, label: c, sub: '', items: [] }; }), rowBy = {};
+  rows.forEach(function (r) { rowBy[r.key] = r; });
+  var plans = 0, none = 0;
+  function push(c, a, z, it) { var r = rowBy[c], p = r && ix(a, z); if (!p) return; it.a = p[0]; it.z = p[1]; r.items.push(it); }
+  d.batches.forEach(function (b) {
+    var who = byFull[String(b.instructor || '').trim().toLowerCase()] || b.instructor || '', end = b.end_date || addDays(b.start_date, 41);
+    push(b.centre, b.start_date, end, { slot: SLOT[b.batch_slot] || 'FULL', src: 'live', fam: famOf(b.course), text: '<b>' + esc(shortOf(b.course)) + '</b> ' + esc(who), title: b.batch_code + ' · ' + b.course + ' · ' + fmt(b.start_date) + '–' + fmt(end) + ' · ' + (who || 'no instructor'), info: { live: b } });
+  });
+  d.plans.forEach(function (p) {
+    if (p.matched || planMatched(p, d.batches)) return;
+    if (p.start_date >= S.cv.from) { plans++; if (!p.instructor) none++; }
+    push(p.centre, p.start_date, p.end_date, { slot: p.slot, src: 'plan', fam: famOf(p.course), text: (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + (p.instructor ? esc(p.instructor) : '<span style="color:#b45309">⚠ no instructor</span>'), title: 'Planned · ' + p.status + ' · ' + p.course + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + ' · ' + (p.instructor || 'no instructor yet'), info: { plan: p.id } });
+  });
+  runsOf(d.entries).forEach(function (r) {
+    if (r.kind !== 'Class') return; var c = guessCentre(r.label); if (!c) return;
+    push(c, r.start, r.end, { slot: r.slot, src: 'sheet', fam: famOf(r.label), text: esc(r.label) + ' · ' + esc(r.instructor), title: 'Old Excel sheet: ' + r.label + ' · ' + r.instructor + ' · ' + fmt(r.start) + '–' + fmt(r.end) + ' — click to turn into a plan', info: { entry: r } });
+  });
+  /* instructor double-booking across centres */
+  var cells = S.cv.cells, dbl = 0;
+  rows.forEach(function (r) { r.items.forEach(function (it) {
+    var name = it.info.plan ? (findPlan(it.info.plan) || {}).instructor : null;
+    if (name && cells[name]) { var p = findPlan(it.info.plan); if (busyClash(name, p.slot, p.start_date, p.end_date)) { it.xclash = true; dbl++; } }
+  }); });
+  S.tl = { rows: rows, cols: cols, mode: 'centre' };
+  document.getElementById('sc-grid').innerHTML = renderTimeline({ cols: cols, colW: 30, rows: rows, corner: 'Week of (Mon)' });
+  rows.forEach(function (r, ri) { r.items.forEach(function (it, ii) { if (it.xclash) { var el = document.querySelectorAll('#sc-grid [onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')"]')[0]; if (el) el.style.boxShadow = '0 0 0 2px #dc2626'; } }); });
+  document.getElementById('sc-sum').innerHTML = legendHTML(true) +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-top:10px">' +
+    '<span style="background:#f1f5f9;border-radius:8px;padding:5px 10px"><b>' + plans + '</b> planned batches</span>' +
+    '<span style="background:' + (none ? '#fef3c7' : '#f0fdf4') + ';border-radius:8px;padding:5px 10px"><b>' + none + '</b> still need an instructor</span>' +
+    '<span style="background:' + (dbl ? '#fee2e2' : '#f0fdf4') + ';border-radius:8px;padding:5px 10px"><b>' + dbl + '</b> where the instructor is double-booked</span>' +
+    '<span style="color:#64748b;align-self:center">Click an empty spot in a centre\'s row to plan a batch there; click a bar to open it.</span></div>';
+}
+function cvSheet(r) {
+  if (!canEdit()) return;
+  planForm({ centre: guessCentre(r.label), course: guessCourse(r.label), start: r.start, slot: r.slot, instructor: r.instructor, weeks: Math.max(1, Math.round(((D(r.end) - D(r.start)) / 86400000 + 3) / 7)), note: 'From the old sheet: ' + r.label, convertIds: r.ids });
+}
+
 window.IGISched = {
-  planForm: planForm, pfCourse: pfCourse, pfEnd: pfEnd, planSave: planSave, planDel: planDel, planDelSeries: planDelSeries, view: setView, cvClick: cvClick, cvExport: cvExport,
+  tlEmpty: tlEmpty, tlClick: tlClick, co: function (on) { S.showCo = !!on; draw(); },
+  createFromPlan: createFromPlan, createGo: createGo, planForm: planForm, pfCourse: pfCourse, pfEnd: pfEnd, planSave: planSave, planDel: planDel, planDelSeries: planDelSeries, view: setView, cvClick: cvClick, cvExport: cvExport,
   cvRange: function (a, b) { if (a) S.cvFrom = a; if (b) S.cvTo = b; loadCentre(); },
   mount: mount, cell: cellOpen, close: close, add: add, upd: upd, del: del, delRun: delRun, assign: assign, free: free, freeRun: freeRun, people: people, pSave: pSave, exportX: exportX,
   shift: function (n) { var d = D(S.month); d.setUTCMonth(d.getUTCMonth() + n); S.month = iso(d); load(); },

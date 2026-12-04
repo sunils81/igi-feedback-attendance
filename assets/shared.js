@@ -8569,7 +8569,9 @@ window.gasGet = (function () {
         if (e2) { cb(null, { status: 'error', reason: String(e2.message || e2) }); return; }
         GETALL('batches', 'select=batch_code,centre,course,batch_slot,start_date,end_date,instructor,co_instructor,co_instructor_from,co_instructor_until,co_instructor_mode&is_active=eq.true&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',end_date.is.null)&order=batch_code.asc', function (e3, bat) {
           GETALL('sched_plans', 'select=*&start_date=lte.' + to + '&end_date=gte.' + from + '&status=neq.Cancelled&order=start_date.asc,id.asc', function (e4, pl) {
-            cb(null, { status: 'ok', instructors: ins || [], entries: ent || [], batches: e3 ? [] : (bat || []), plans: e4 ? [] : (pl || []) });
+            GET('users_public', 'role=eq.Counselor&is_active=eq.true&select=name,centres&order=name.asc', function (e5, cs) {
+              cb(null, { status: 'ok', instructors: ins || [], entries: ent || [], batches: e3 ? [] : (bat || []), plans: e4 ? [] : (pl || []), counsellors: e5 ? [] : (cs || []) });
+            });
           });
         });
       });

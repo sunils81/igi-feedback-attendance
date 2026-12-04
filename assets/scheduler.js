@@ -1057,6 +1057,16 @@ function sheetLabel(x) {
   if (x.plan) return (x.role === 'Cover' ? '⇄ ' : x.co ? 'co ' : '') + x.label + ' (plan)';
   return entryText(x);
 }
+/* Does this item START on this day? Batches and plans by their start date (a weekend start counts from
+   Monday); typed/sheet entries when the previous working day had nothing with the same label. */
+function firstWorkday(d) { while (dow(d) === 0 || dow(d) === 6) d = addDays(d, 1); return d; }
+function prevWorkday(d) { var p = addDays(d, -1); while (dow(p) === 0 || dow(p) === 6) p = addDays(p, -1); return p; }
+function startsOn(x, name, d, slot) {
+  if ((x.live || x.plan) && x.role !== 'Cover') return firstWorkday(x.start) === d;
+  var p = (S.cells[name] || {})[prevWorkday(d)]; if (!p) return true;
+  var arr = x.slot === 'FULL' ? p.AM.concat(p.PM, p.FULL) : p[slot].concat(p.FULL);
+  return !arr.some(function (y) { return (y.label === x.label) && (!!y.live === !!x.live) && (!!y.plan === !!x.plan) && (y.role === x.role); });
+}
 function drawSheet() {
   var ins = shown(), ds = days(), today = todayIST();
   S.sheet = { ins: ins, days: ds, cols: [] };
@@ -1076,12 +1086,14 @@ function drawSheet() {
       var cHol = holsOn(d, homeCentre(col.name)), hc = cHol.length && it.some(isTeaching);
       var f = first ? FAM[famOf(first.course || first.label, first.live || first.plan ? null : first.kind)] || FAM.OTHER : null;
       var bg = we ? '#f8fafc' : '#fff', fg = '#0f172a', extra = '';
-      if (first) { bg = first.plan ? '#fff' : f[0]; fg = f[2]; extra = first.plan ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-style:italic;' : first.live ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-weight:600;' : ''; }
+      var st = it.map(function (x) { return startsOn(x, col.name, d, col.slot); }), anyStart = st.some(Boolean);
+      if (first) { bg = first.plan ? '#fff' : f[0]; fg = f[2]; extra = (first.plan ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-style:italic;' : first.live ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';' : '') + 'font-weight:' + (anyStart ? 800 : 400) + ';'; }
+      if (anyStart && first) extra += 'border-top:2px solid ' + f[1] + ';';
       if (cl) { fg = '#b91c1c'; extra += 'font-weight:700;'; }
       if (cHol.length && !first) bg = 'repeating-linear-gradient(45deg,#ffe4e6 0 4px,#fff1f2 4px 8px)';
       if (hc) { extra += 'outline:2px dashed #e11d48;outline-offset:-2px;'; }
-      var txt = it.map(sheetLabel).join(' / ') + (hc ? ' — on holiday: ' + holName(cHol) : '');
-      h += '<td data-r="' + r + '" data-c="' + c + '" title="' + esc(txt) + '" style="background:' + bg + ';color:' + fg + ';' + extra + 'border-bottom:1px solid #eef2f7;border-right:1px solid ' + (c % 2 ? '#cbd5e1' : '#eef2f7') + ';padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:19px;cursor:cell' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + (hc ? '🎉 ' : '') + (cl ? '⚠ ' : '') + esc(it.map(sheetLabel).join(' / ')) + '</td>';
+      var txt = it.map(function (x, k) { return (st[k] ? 'Starts today: ' : '') + sheetLabel(x); }).join(' / ') + (hc ? ' — on holiday: ' + holName(cHol) : '');
+      h += '<td data-r="' + r + '" data-c="' + c + '" title="' + esc(txt) + '" style="background:' + bg + ';color:' + fg + ';' + extra + 'border-bottom:1px solid #eef2f7;border-right:1px solid ' + (c % 2 ? '#cbd5e1' : '#eef2f7') + ';padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:19px;cursor:cell' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + (hc ? '🎉 ' : '') + (cl ? '⚠ ' : '') + it.map(function (x, k) { return st[k] ? '<b style="font-weight:800">▶ ' + esc(sheetLabel(x)) + '</b>' : '<span style="font-weight:400">' + esc(sheetLabel(x)) + '</span>'; }).join(' / ') + '</td>';
     });
     h += '</tr>';
   });

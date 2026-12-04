@@ -111,7 +111,32 @@ function chip(x, clash) {
   var edge = x.plan ? 'border-left:3px dashed #f97316;' : x.co ? 'border:1.5px dashed #6366f1;' : x.live ? 'border-left:3px solid #4f46e5;' : '';
   return '<div title="' + esc(t) + '" style="' + edge + 'background:' + k[0] + ';color:' + k[1] + ';border-radius:6px;padding:2px 6px;margin:1px 0;font-size:11.5px;font-weight:' + (x.live ? 700 : 600) + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (clash ? 'outline:2px solid #dc2626;outline-offset:-1px;' : '') + '">' + (x.plan ? (x.co ? '◌ co · ' : '◌ ') : x.live ? (x.co ? '○ co · ' : '● ') : '') + esc(x.label) + '</div>';
 }
-function clashOf(items) { return items.filter(function (x) { return !x.co; }).length > 1; }   // co-instructor support alone is not a clash
+/* Short courses taught INSIDE a running DG/CSG class (2026-12-04, per Sunil): Polished Diamond
+   students join DG in weeks 2–4, Rough Diamond in week 1, Small Diamond Assortment in week 5; iRES
+   students join CSG in weeks 1–2. Same instructor, same half, same centre = one class, not a clash. */
+var INSIDE = { PDG: 'DG', RDG: 'DG', SDA: 'DG', iRES: 'CSG' };
+function kidOf(text) {
+  var u = String(text || '').toUpperCase();
+  if (/POLISHED|\bPDC\b|\bPDG\b|-POL-/.test(u)) return 'PDG';
+  if (/ROUGH|\bRDG\b|-RDG-/.test(u)) return 'RDG';
+  if (/SMALL DIAMOND|\bSDA\b|-SDA-/.test(u)) return 'SDA';
+  if (/IDENTIFICATION OF RES|\bIRES\b|-IDE-/.test(u) && !/\bCS[GP]\b|COLOU?RED/.test(u)) return 'iRES';
+  return null;
+}
+function parentFam(text) { var u = String(text || '').toUpperCase(); return /\bCS[GP]\b|COLOU?RED STONE GRADUATE|-COL-/.test(u) ? 'CSG' : /\bDG\b|DIAMOND GRADUATE|-DG-/.test(u) && !/INTEGRATED/.test(u) ? 'DG' : null; }
+function sameCentre(a, b) { return !a || !b || a === b; }
+/* does `a` sit inside `b` (or b inside a)? works for cell items and timeline items */
+function nests(a, b) {
+  var ta = a.ctext || a.course || a.label, tb = b.ctext || b.course || b.label, ca = a.centre || guessCentre(a.label), cb = b.centre || guessCentre(b.label);
+  if (!sameCentre(ca, cb)) return false;
+  var ka = kidOf(ta), kb = kidOf(tb);
+  return (ka && !kb && INSIDE[ka] === parentFam(tb)) || (kb && !ka && INSIDE[kb] === parentFam(ta));
+}
+function clashOf(items) {   // co-instructor support, and a short course inside its parent class, are not clashes
+  var p = items.filter(function (x) { return !x.co; });
+  for (var i = 0; i < p.length; i++) for (var j = i + 1; j < p.length; j++) if (!nests(p[i], p[j])) return true;
+  return false;
+}
 
 function drawBar() {
   var ins = S.data.instructors;
@@ -432,7 +457,7 @@ function planSave(id) {
           for (var day = r.start_date; day <= r.end_date; day = addDays(day, 1)) {
             var w = dow(day); if (w === 0 || w === 6) continue; var c = cells[n][day]; if (!c) continue;
             var it = (r.slot === 'FULL' ? c.AM.concat(c.PM, c.FULL) : c[r.slot].concat(c.FULL)).filter(function (x) { return !x.co; });
-            if (it.length) hit++;
+            if (it.some(function (x) { return !nests(x, { course: r.course, centre: r.centre }); })) hit++;
           }
           if (hit) msgs.push(n + (ix ? ' (co)' : '') + ': ' + hit + ' day(s) already booked during ' + shortOf(r.course) + ' ' + (CC[r.centre] || r.centre) + ' from ' + fmt(r.start_date));
         });
@@ -500,7 +525,7 @@ function busyClash(name, slot, start, end, selfId) {
   for (var day = start; day <= end; day = addDays(day, 1)) {
     var c = cells[day]; if (!c) continue;
     var it = (slot === 'FULL' ? c.AM.concat(c.PM, c.FULL) : c[slot].concat(c.FULL)).filter(function (x) { return !x.co; });
-    if (it.length > 1) return true;
+    if (clashOf(it)) return true;
   }
   return false;
 }
@@ -614,10 +639,16 @@ function barStyle(it) {
   return s;
 }
 /* place items into tracks; each track = AM line + PM line; FULL needs both */
-function stack(items) {
+function stack(items, noClash) {
   var tracks = [];
-  items.sort(function (a, b) { return a.a - b.a || (b.z - b.a) - (a.z - a.a); });
-  items.forEach(function (it) {
+  items.forEach(function (it) {   // a short course inside a running DG/CSG class rides inside the parent bar
+    it.inside = null; var k = kidOf(it.ctext); if (!k || it.co) return;
+    it.inside = items.filter(function (p) { return p !== it && !p.co && !kidOf(p.ctext) && parentFam(p.ctext) === INSIDE[k] && sameCentre(p.centre, it.centre) && (!it.inst || !p.inst || it.inst === p.inst) && p.a <= it.z && p.z >= it.a && (p.slot === it.slot || p.slot === 'FULL' || it.slot === 'FULL'); })[0] || null;
+    if (it.inside) it.inside.hasKid = true;
+  });
+  var main = items.filter(function (it) { return !it.inside; });
+  main.sort(function (a, b) { return a.a - b.a || (b.z - b.a) - (a.z - a.a); });
+  main.forEach(function (it) {
     var need = it.slot === 'FULL' ? ['AM', 'PM'] : [it.slot];
     for (var t = 0; ; t++) {
       var tr = tracks[t] || (tracks[t] = { AM: [], PM: [] });
@@ -625,11 +656,13 @@ function stack(items) {
       if (ok) { need.forEach(function (l) { tr[l].push(it); }); it.track = t; return; }
     }
   });
-  /* clash = overlaps another primary (non co-instructor) item in the same half */
+  items.forEach(function (it) { if (it.inside) it.track = it.inside.track; });
+  /* clash = overlaps another primary (non co-instructor) item in the same half, unless one sits inside the other */
   items.forEach(function (it) {
-    if (it.co) return;
-    it.clash = items.some(function (o) {
-      if (o === it || o.co || o.z < it.a || o.a > it.z) return false;
+    it.clash = false;
+    if (noClash || it.co || it.inside) return;
+    it.clash = main.some(function (o) {
+      if (o === it || o.co || o.z < it.a || o.a > it.z || nests(o, it)) return false;
       return o.slot === 'FULL' || it.slot === 'FULL' || o.slot === it.slot;
     });
   });
@@ -651,7 +684,7 @@ function renderTimeline(opts) {
   h += '</div></div>';
   /* rows */
   opts.rows.forEach(function (r, ri) {
-    var tracks = stack(r.items), H = tracks * (2 * LANE + GAP) + 6;
+    var tracks = stack(r.items, opts.noClash), H = tracks * (2 * LANE + GAP) + 6;
     h += '<div style="display:flex;border-bottom:1px solid #eef2f7;background:' + (ri % 2 ? '#fcfdff' : '#fff') + '">' +
       '<div style="width:' + LW + 'px;flex:none;position:sticky;left:0;z-index:3;background:inherit;padding:6px 8px;border-right:1px solid #e2e8f0"><div style="font-weight:700;font-size:13px;color:#0f172a">' + esc(r.label) + '</div><div style="font-size:11px;color:#64748b">' + esc(r.sub || '') + '</div>' +
       '<div style="font-size:9.5px;color:#94a3b8;margin-top:2px">1st half ▸<br>2nd half ▸</div></div>' +
@@ -660,7 +693,13 @@ function renderTimeline(opts) {
     for (var t = 0; t < tracks; t++) h += '<div style="position:absolute;left:0;right:0;top:' + (3 + t * (2 * LANE + GAP) + LANE) + 'px;border-top:1px dashed #eef2f7;pointer-events:none"></div>';
     r.items.forEach(function (it, ii) {
       var top = 3 + it.track * (2 * LANE + GAP) + (it.slot === 'PM' ? LANE : 0), hh = (it.slot === 'FULL' ? 2 * LANE : LANE) - 3;
-      h += '<div title="' + esc(it.title) + '" onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')" style="position:absolute;left:' + (it.a * W + 1) + 'px;width:' + ((it.z - it.a + 1) * W - 3) + 'px;top:' + top + 'px;height:' + hh + 'px;border-radius:6px;box-sizing:border-box;padding:0 6px;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;cursor:pointer;' + barStyle(it) + '">' + it.text + '</div>';
+      if (it.inside) {
+        var pt = 3 + it.inside.track * (2 * LANE + GAP) + ((it.inside.slot === 'PM' || (it.inside.slot === 'FULL' && it.slot === 'PM')) ? LANE : 0), ph = it.inside.slot === 'FULL' && it.slot === 'FULL' ? 2 * LANE - 3 : LANE - 3;
+        var f = FAM[it.fam] || FAM.OTHER;
+        h += '<div title="' + esc('Inside the class: ' + it.title) + '" onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')" style="position:absolute;z-index:2;left:' + (it.a * W + 4) + 'px;width:' + Math.max(18, (it.z - it.a + 1) * W - 9) + 'px;top:' + (pt + ph - 10) + 'px;height:9px;border-radius:4px;background:' + (it.src === 'plan' ? '#fff' : f[1]) + ';border:1px ' + (it.src === 'plan' ? 'dashed ' : 'solid ') + f[1] + ';color:' + (it.src === 'plan' ? f[2] : '#fff') + ';font-size:8px;line-height:8px;font-weight:700;padding:0 4px;white-space:nowrap;overflow:hidden;cursor:pointer;box-sizing:border-box">+ ' + esc(kidOf(it.ctext)) + '</div>';
+        return;
+      }
+      h += '<div title=""' + esc(it.title) + '" onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')" style="position:absolute;left:' + (it.a * W + 1) + 'px;width:' + ((it.z - it.a + 1) * W - 3) + 'px;top:' + top + 'px;height:' + hh + 'px;border-radius:6px;box-sizing:border-box;padding:0 6px;font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;cursor:pointer;' + (it.hasKid ? 'padding-bottom:9px;' : '') + barStyle(it) + '">' + it.text + '</div>';
     });
     h += '</div></div>';
   });
@@ -708,20 +747,20 @@ function drawGrid() {
     var slot = SLOT[b.batch_slot] || 'FULL', sh = shortOf(b.course), end = b.end_date || addDays(b.start_date, 41);
     var main = byFull[String(b.instructor || '').trim().toLowerCase()];
     var tt = b.batch_code + ' · ' + b.course + ' · ' + b.centre + ' · ' + fmt(b.start_date) + '–' + fmt(end);
-    if (main) push(main, b.start_date, end, { slot: slot, src: 'live', fam: famOf(b.course), text: '<b>' + esc(sh) + '</b> ' + esc(b.centre), title: tt, info: { live: b } });
+    if (main) push(main, b.start_date, end, { ctext: b.course, centre: b.centre, slot: slot, src: 'live', fam: famOf(b.course), text: '<b>' + esc(sh) + '</b> ' + esc(b.centre), title: tt, info: { live: b } });
     var co = b.co_instructor && byFull[String(b.co_instructor).trim().toLowerCase()];
-    if (co && co !== main && S.showCo) push(co, b.co_instructor_from || b.start_date, b.co_instructor_until || end, { co: true, slot: slot, src: 'live', fam: famOf(b.course), text: 'co · ' + esc(sh) + ' ' + esc(b.centre), title: 'Co-instructor (' + (b.co_instructor_mode || 'cover') + ') · ' + tt, info: { live: b } });
+    if (co && co !== main && S.showCo) push(co, b.co_instructor_from || b.start_date, b.co_instructor_until || end, { ctext: b.course, centre: b.centre, co: true, slot: slot, src: 'live', fam: famOf(b.course), text: 'co · ' + esc(sh) + ' ' + esc(b.centre), title: 'Co-instructor (' + (b.co_instructor_mode || 'cover') + ') · ' + tt, info: { live: b } });
   });
   (d.plans || []).forEach(function (p) {
     if (p.matched) return;
     var t = (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + esc(p.centre) + ' <i style="font-weight:400">plan</i>';
     var tt = 'Planned · ' + p.status + ' · ' + p.course + ' · ' + p.centre + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + (p.note ? ' · ' + p.note : '');
-    if (p.instructor) push(p.instructor, p.start_date, p.end_date, { slot: p.slot, src: 'plan', fam: famOf(p.course), text: t, title: tt, info: { plan: p.id } });
-    if (p.co_instructor && S.showCo) push(p.co_instructor, p.start_date, p.end_date, { co: true, slot: p.slot, src: 'plan', fam: famOf(p.course), text: 'co · ' + t, title: tt, info: { plan: p.id } });
+    if (p.instructor) push(p.instructor, p.start_date, p.end_date, { ctext: p.course, centre: p.centre, slot: p.slot, src: 'plan', fam: famOf(p.course), text: t, title: tt, info: { plan: p.id } });
+    if (p.co_instructor && S.showCo) push(p.co_instructor, p.start_date, p.end_date, { ctext: p.course, centre: p.centre, co: true, slot: p.slot, src: 'plan', fam: famOf(p.course), text: 'co · ' + t, title: tt, info: { plan: p.id } });
   });
   runsOf(d.entries).forEach(function (r) {
     var live = r.source !== 'excel';
-    push(r.instructor, r.start, r.end, { slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(r.label), title: (r.kind === 'Class' ? 'Old Excel sheet' : r.kind) + ': ' + r.label + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
+    push(r.instructor, r.start, r.end, { ctext: r.kind === 'Class' ? r.label : '', centre: guessCentre(r.label), slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(r.label), title: (r.kind === 'Class' ? 'Old Excel sheet' : r.kind) + ': ' + r.label + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
   });
   S.tl = { rows: rows, cols: cols, mode: 'inst' };
   var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? 56 : 36, rows: rows, corner: 'Instructor' });
@@ -767,16 +806,16 @@ function drawCentre() {
   function push(c, a, z, it) { var r = rowBy[c], p = r && ix(a, z); if (!p) return; it.a = p[0]; it.z = p[1]; r.items.push(it); }
   d.batches.forEach(function (b) {
     var who = byFull[String(b.instructor || '').trim().toLowerCase()] || b.instructor || '', end = b.end_date || addDays(b.start_date, 41);
-    push(b.centre, b.start_date, end, { slot: SLOT[b.batch_slot] || 'FULL', src: 'live', fam: famOf(b.course), text: '<b>' + esc(shortOf(b.course)) + '</b> ' + esc(who), title: b.batch_code + ' · ' + b.course + ' · ' + fmt(b.start_date) + '–' + fmt(end) + ' · ' + (who || 'no instructor'), info: { live: b } });
+    push(b.centre, b.start_date, end, { ctext: b.course, centre: b.centre, inst: who, slot: SLOT[b.batch_slot] || 'FULL', src: 'live', fam: famOf(b.course), text: '<b>' + esc(shortOf(b.course)) + '</b> ' + esc(who), title: b.batch_code + ' · ' + b.course + ' · ' + fmt(b.start_date) + '–' + fmt(end) + ' · ' + (who || 'no instructor'), info: { live: b } });
   });
   d.plans.forEach(function (p) {
     if (p.matched || planMatched(p, d.batches)) return;
     if (p.start_date >= S.cv.from) { plans++; if (!p.instructor) none++; }
-    push(p.centre, p.start_date, p.end_date, { slot: p.slot, src: 'plan', fam: famOf(p.course), text: (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + (p.instructor ? esc(p.instructor) : '<span style="color:#b45309">⚠ no instructor</span>'), title: 'Planned · ' + p.status + ' · ' + p.course + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + ' · ' + (p.instructor || 'no instructor yet'), info: { plan: p.id } });
+    push(p.centre, p.start_date, p.end_date, { ctext: p.course, centre: p.centre, inst: p.instructor, slot: p.slot, src: 'plan', fam: famOf(p.course), text: (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + (p.instructor ? esc(p.instructor) : '<span style="color:#b45309">⚠ no instructor</span>'), title: 'Planned · ' + p.status + ' · ' + p.course + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + ' · ' + (p.instructor || 'no instructor yet'), info: { plan: p.id } });
   });
   runsOf(d.entries).forEach(function (r) {
     if (r.kind !== 'Class') return; var c = guessCentre(r.label); if (!c) return;
-    push(c, r.start, r.end, { slot: r.slot, src: 'sheet', fam: famOf(r.label), text: esc(r.label) + ' · ' + esc(r.instructor), title: 'Old Excel sheet: ' + r.label + ' · ' + r.instructor + ' · ' + fmt(r.start) + '–' + fmt(r.end) + ' — click to turn into a plan', info: { entry: r } });
+    push(c, r.start, r.end, { ctext: r.label, centre: c, inst: r.instructor, slot: r.slot, src: 'sheet', fam: famOf(r.label), text: esc(r.label) + ' · ' + esc(r.instructor), title: 'Old Excel sheet: ' + r.label + ' · ' + r.instructor + ' · ' + fmt(r.start) + '–' + fmt(r.end) + ' — click to turn into a plan', info: { entry: r } });
   });
   /* instructor double-booking across centres */
   var cells = S.cv.cells, dbl = 0;
@@ -785,7 +824,7 @@ function drawCentre() {
     if (name && cells[name]) { var p = findPlan(it.info.plan); if (busyClash(name, p.slot, p.start_date, p.end_date)) { it.xclash = true; dbl++; } }
   }); });
   S.tl = { rows: rows, cols: cols, mode: 'centre' };
-  document.getElementById('sc-grid').innerHTML = renderTimeline({ cols: cols, colW: 30, rows: rows, corner: 'Week of (Mon)' });
+  document.getElementById('sc-grid').innerHTML = renderTimeline({ cols: cols, colW: 30, rows: rows, corner: 'Week of (Mon)', noClash: true });
   rows.forEach(function (r, ri) { r.items.forEach(function (it, ii) { if (it.xclash) { var el = document.querySelectorAll('#sc-grid [onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')"]')[0]; if (el) el.style.boxShadow = '0 0 0 2px #dc2626'; } }); });
   document.getElementById('sc-sum').innerHTML = legendHTML(true) +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-top:10px">' +

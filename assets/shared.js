@@ -8565,7 +8565,7 @@ window.gasGet = (function () {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) { cb(null, { status: 'error', reason: 'bad_range' }); return; }
     GET('sched_instructors', 'select=*&order=sort_order.asc,name.asc', function (e1, ins) {
       if (e1) { cb(null, { status: 'error', reason: String(e1.message || e1) }); return; }
-      GETALL('sched_entries', 'select=id,instructor,day,slot,label,kind,note,source,created_by,updated_at&day=gte.' + from + '&day=lte.' + to + '&order=day.asc,id.asc', function (e2, ent) {
+      GETALL('sched_entries', 'select=id,instructor,day,slot,label,kind,note,centre,place,source,created_by,updated_at&day=gte.' + from + '&day=lte.' + to + '&order=day.asc,id.asc', function (e2, ent) {
         if (e2) { cb(null, { status: 'error', reason: String(e2.message || e2) }); return; }
         GETALL('batches', 'select=batch_code,centre,course,batch_slot,start_date,end_date,instructor,co_instructor,co_instructor_from,co_instructor_until,co_instructor_mode&is_active=eq.true&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',end_date.is.null)&order=batch_code.asc', function (e3, bat) {
           GETALL('sched_plans', 'select=*&start_date=lte.' + to + '&end_date=gte.' + from + '&status=neq.Cancelled&order=start_date.asc,id.asc', function (e4, pl) {
@@ -8579,11 +8579,11 @@ window.gasGet = (function () {
   }
   function h_schedSave(p, cb) {
     var rows = (p.rows || []).map(function (r) {
-      return { instructor: r.instructor, day: r.day, slot: r.slot, label: String(r.label || '').trim().slice(0, 120), kind: r.kind || 'Class', note: r.note || null, source: 'manual', created_by: r.created_by || null };
+      return { instructor: r.instructor, day: r.day, slot: r.slot, label: String(r.label || '').trim().slice(0, 120), kind: r.kind || 'Class', note: r.note || null, centre: r.centre || null, place: r.place || null, source: 'manual', created_by: r.created_by || null };
     }).filter(function (r) { return r.instructor && r.day && r.slot && r.label; });
     if (p.id) {
       var r0 = rows[0]; if (!r0) { cb(null, { status: 'error', reason: 'empty' }); return; }
-      PATCH('sched_entries', 'id=eq.' + (+p.id), { slot: r0.slot, label: r0.label, kind: r0.kind, note: r0.note, updated_at: new Date().toISOString() }, function (e, d) {
+      PATCH('sched_entries', 'id=eq.' + (+p.id), { slot: r0.slot, label: r0.label, kind: r0.kind, note: r0.note, centre: r0.centre, place: r0.place, updated_at: new Date().toISOString() }, function (e, d) {
         cb(null, e || !d || !d.length ? { status: 'error', reason: e ? String(e.message || e) : 'not_allowed' } : { status: 'ok', rows: d });
       });
       return;

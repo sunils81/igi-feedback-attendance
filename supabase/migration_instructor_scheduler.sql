@@ -50,3 +50,6 @@ create policy sched_plans_write on public.sched_plans for all to anon, authentic
 alter table public.sched_plans
   add column if not exists cover_instructor text references public.sched_instructors(name) on update cascade,
   add column if not exists cover_from date, add column if not exists cover_until date;
+
+-- 2026-12-04: centre (12 centres or Other for RTT/client sites) and place on schedule entries.
+alter table public.sched_entries add column if not exists centre text, add column if not exists place text;

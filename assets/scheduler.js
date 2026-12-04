@@ -103,7 +103,7 @@ function buildFor(d, FROM, TO) {
       for (var day = a; day <= z; day = addDays(day, 1)) {
         var w = dow(day); if (w === 0 || w === 6) continue;
         var c = cell(n, day), pp = [n, sg.role];
-        c[pl.slot].push({ plan: true, planId: pl.id, co: !!sg.co, kind: 'Plan', label: shortOf(pl.course) + ' ' + (CC[pl.centre] || pl.centre), slot: pl.slot, role: pp[1], course: pl.course, centre: pl.centre, start: pl.start_date, end: pl.end_date, status: pl.status, note: pl.note });
+        c[pl.slot].push({ plan: true, planId: pl.id, co: !!sg.co, kind: 'Plan', label: shortOf(pl.course) + ' ' + centreTag(pl.centre, pl.note), slot: pl.slot, role: pp[1], course: pl.course, centre: pl.centre, start: pl.start_date, end: pl.end_date, status: pl.status, note: pl.note });
       }
     });
   });
@@ -187,6 +187,19 @@ function modal(title, body) {
 function close() { document.getElementById('sc-modal').innerHTML = ''; }
 
 function insOptions(sel) { return S.data.instructors.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (i.name === sel ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join(''); }
+/* Centre picker for every booking pop-up: the 12 centres plus Other for RTT / client sites (2026-12-04, per Sunil). */
+var OTHER = 'Other';
+function centreOptions(sel) { return CENTRES.map(function (c) { return '<option' + (c === sel ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '<option value="Other"' + (sel === OTHER ? ' selected' : '') + '>Other (RTT / client site)</option>'; }
+function centreField(id, sel, place, inp) {
+  return '<label>Centre<select id="' + id + '" style="' + INP + '" onchange="var p=document.getElementById(\'' + id + '-pw\');if(p)p.style.display=this.value===\'Other\'?\'\':\'none\'">' + centreOptions(sel) + '</select></label>' +
+    '<label id="' + id + '-pw" style="' + (sel === OTHER ? '' : 'display:none') + '">Client / place (RTT)<input id="' + id + '-place" style="' + INP + '" value="' + esc(place || '') + '" placeholder="e.g. Tanishq, Bandra store"></label>';
+}
+function homeCentre(name) { var i = (S.data.instructors || []).filter(function (x) { return x.name === name; })[0]; return (i && i.home_centre) || 'Mumbai'; }
+function entryText(x) {
+  var c = x.centre, tag = c ? centreTag(c, x.place) : '';
+  return tag && String(x.label).toUpperCase().indexOf(String(tag).toUpperCase()) < 0 ? x.label + ' · ' + tag : x.label;
+}
+function centreTag(c, place) { return c === OTHER ? (place ? place : 'RTT') : (CC[c] || c || ''); }
 function slotOptions(sel) { return [['AM', 'First half'], ['PM', 'Second half'], ['FULL', 'Full day']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === sel ? ' selected' : '') + '>' + x[1] + '</option>'; }).join(''); }
 function kindOptions(sel) { return KINDS.map(function (k) { return '<option' + (k === sel ? ' selected' : '') + '>' + k + '</option>'; }).join(''); }
 
@@ -200,17 +213,19 @@ function cellOpen(name, day, slot) {
       if (x.live) return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) + '<div style="margin-top:4px;color:#475569">' + esc(x.course) + ' · ' + esc(x.centre) + ' · ' + esc(x.role) + ' · ' + fmt(x.start) + (x.end ? ' to ' + fmt(x.end) : '') + '<br><i>Portal batch.</i></div>' + (canEdit() && x.batch ? '<button style="' + BTN2 + ';margin-top:6px" onclick="IGISched.replaceForm(\'' + esc(x.batch.batch_code) + '\',\'' + day + '\')">⇄ Replace teacher for a period</button>' : '') + '</div>';
       return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) +
         (canEdit() ? '<div style="display:grid;grid-template-columns:1fr 110px 110px;gap:6px;margin-top:6px"><input id="sce-l-' + x.id + '" style="' + INP + '" value="' + esc(x.label) + '"><select id="sce-k-' + x.id + '" style="' + INP + '">' + kindOptions(x.kind) + '</select><select id="sce-s-' + x.id + '" style="' + INP + '">' + slotOptions(x.slot) + '</select></div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">' + centreField('sce-c-' + x.id, x.centre || guessCentre(x.label) || homeCentre(name), x.place) + '</div>' +
         '<input id="sce-n-' + x.id + '" style="' + INP + ';margin-top:6px" placeholder="Note (optional)" value="' + esc(x.note || '') + '">' +
         '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button style="' + BTN + '" onclick="IGISched.upd(' + x.id + ',\'' + esc(name) + '\',\'' + day + '\')">Save</button><button style="' + BTN2 + '" onclick="IGISched.del([' + x.id + '])">Remove this day</button><button style="' + BTN2 + '" onclick="IGISched.delRun(' + x.id + ')">Remove the whole run</button></div>' : '') + '</div>';
     }).join('');
   } else h += '<div class="sub" style="margin-bottom:8px">Free.</div>';
-  if (canEdit()) h += '<div style="border-top:1px solid #e2e8f0;margin-top:10px;padding-top:10px"><b style="font-size:13px">Add here</b>' + form({ name: name, from: day, to: day, slot: slot === 'FULL' ? 'FULL' : slot }) + '</div>';
+  if (canEdit()) h += '<div style="border-top:1px solid #e2e8f0;margin-top:10px;padding-top:10px"><b style="font-size:13px">Add here</b>' + form({ name: name, from: day, to: day, slot: slot === 'FULL' ? 'FULL' : slot, centre: homeCentre(name) }) + '</div>';
   modal('Schedule', h);
 }
 
 function form(v) {
   return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px;font-size:12.5px">' +
-    '<label>Instructor<select id="scf-i" style="' + INP + '">' + insOptions(v.name) + '</select></label>' +
+    '<label>Instructor<select id="scf-i" style="' + INP + '" onchange="var c=document.getElementById(\'scf-c\');if(c&&!c.dataset.touched)c.value=IGISched.home(this.value)">' + insOptions(v.name) + '</select></label>' +
+    centreField('scf-c', v.centre || homeCentre(v.name), v.place).replace('<select id="scf-c"', '<select id="scf-c" oninput="this.dataset.touched=1"') +
     '<label>Half<select id="scf-s" style="' + INP + '">' + slotOptions(v.slot || 'AM') + '</select></label>' +
     '<label>Type<select id="scf-k" style="' + INP + '">' + kindOptions(v.kind || 'Class') + '</select></label>' +
     '<label>From<input id="scf-f" type="date" style="' + INP + '" value="' + v.from + '"></label>' +
@@ -224,14 +239,15 @@ function assign() { var t = todayIST(); modal('Leave, event or other booking', '
 
 function add() {
   var g = function (id) { var e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value.trim()) : ''; };
-  var n = g('scf-i'), s = g('scf-s'), k = g('scf-k'), f = g('scf-f'), t = g('scf-t'), l = g('scf-l'), note = g('scf-n'), sat = g('scf-we');
+  var n = g('scf-i'), s = g('scf-s'), k = g('scf-k'), f = g('scf-f'), t = g('scf-t'), l = g('scf-l'), note = g('scf-n'), sat = g('scf-we'), ce = g('scf-c'), pl = ce === OTHER ? g('scf-c-place') : '';
+  if (ce === OTHER && !pl) return toast('Type the client or place for this RTT / outside booking', 'error');
   if (!l && k === 'Leave') l = 'Leave';
   if (!n || !f || !t || !l) return toast('Instructor, dates and "What" are needed', 'error');
   if (t < f) return toast('"To" is before "From"', 'error');
   var rows = [], clash = [];
   for (var d = f; d <= t; d = addDays(d, 1)) {
     var w = dow(d); if (w === 0 || (w === 6 && !sat && f !== t)) continue;
-    rows.push({ instructor: n, day: d, slot: s, label: l, kind: k, note: note || null, created_by: S.me });
+    rows.push({ instructor: n, day: d, slot: s, label: l, kind: k, note: note || null, centre: ce || null, place: pl || null, created_by: S.me });
     var c = S.cells[n] && S.cells[n][d];
     if (c && (s === 'FULL' ? c.AM.length + c.PM.length + c.FULL.length : c[s].length + c.FULL.length)) clash.push(fmt(d));
   }
@@ -245,7 +261,8 @@ function add() {
 }
 function upd(id, name, day) {
   var g = function (p) { return document.getElementById(p + id).value.trim(); };
-  call('schedSave', { id: id, rows: [{ instructor: name, day: day, slot: g('sce-s-'), label: g('sce-l-'), kind: g('sce-k-'), note: g('sce-n-') || null }] }, function (e) {
+  var ce = g('sce-c-'), pl = ce === OTHER ? document.getElementById('sce-c-' + id + '-place').value.trim() : '';
+  call('schedSave', { id: id, rows: [{ instructor: name, day: day, slot: g('sce-s-'), label: g('sce-l-'), kind: g('sce-k-'), note: g('sce-n-') || null, centre: ce || null, place: pl || null }] }, function (e) {
     if (e) return toast('Could not save: ' + e.message, 'error'); toast('Saved'); close(); load();
   });
 }
@@ -400,7 +417,7 @@ function planForm(o) {
   var ins = '<option value="">— not decided yet —</option>' + S.data.instructors.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (i.name === v.instructor ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join('');
   var co = '<option value="">— none —</option>' + S.data.instructors.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (i.name === v.co ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join('');
   var h = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;font-size:12.5px">' +
-    '<label>Centre<select id="spf-centre" style="' + INP + '" onchange="IGISched.pfCentre()">' + CENTRES.map(function (c) { return '<option' + (c === v.centre ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
+    '<label>Centre<select id="spf-centre" style="' + INP + '" onchange="IGISched.pfCentre()">' + centreOptions(v.centre) + '</select></label>' +
     '<label style="grid-column:span 2">Course<select id="spf-course" style="' + INP + '" onchange="IGISched.pfCourse()">' + COURSES.map(function (c) { return '<option value="' + esc(c[1]) + '"' + (c[1] === v.course ? ' selected' : '') + '>' + esc(c[1]) + ' (' + c[0] + ')</option>'; }).join('') + (courseRow(v.course) ? '' : '<option selected>' + esc(v.course) + '</option>') + '</select></label>' +
     '<label>Half<select id="spf-slot" style="' + INP + '">' + slotOptions(v.slot) + '</select></label>' +
     '<label>Starts (Monday)<input id="spf-start" type="date" style="' + INP + '" value="' + v.start + '" onchange="IGISched.pfCourse(true)"></label>' +
@@ -421,7 +438,7 @@ function planForm(o) {
     if (S.convertIds) h += '<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:12.5px"><input type="checkbox" id="spf-conv" checked> Remove the matching ' + S.convertIds.length + ' day(s) from the old Excel sheet so they are not counted twice</label>';
   }
   h += '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button style="' + BTN + '" onclick="IGISched.planSave(' + (pl ? pl.id : 'null') + ')">' + (pl ? 'Save plan' : 'Add plan') + '</button>' +
-    (pl && !pl.matched && pl.status !== 'Created' ? '<button style="' + BTN + ';background:#4f46e5" onclick="IGISched.createFromPlan(' + pl.id + ')">🏗 Create batch in portal</button>' : '') +
+    (pl && !pl.matched && pl.status !== 'Created' && pl.centre !== OTHER ? '<button style="' + BTN + ';background:#4f46e5" onclick="IGISched.createFromPlan(' + pl.id + ')">🏗 Create batch in portal</button>' : '') +
     (pl ? '<button style="' + BTN2 + '" onclick="IGISched.planDel([' + pl.id + '])">Delete this plan</button>' + (pl.series_id ? '<button style="' + BTN2 + '" onclick="IGISched.planDelSeries(\'' + esc(pl.series_id) + '\',\'' + pl.start_date + '\')">Delete this and later repeats</button>' : '') : '') + '</div>' +
     '<div id="spf-create"></div><div class="sub" style="margin-top:8px">No batch code is needed. When the counsellor creates the real batch (same centre and course, starting within two weeks), this plan steps aside automatically.</div>';
   modal(pl ? 'Edit planned batch' : 'Plan a future batch', h);
@@ -454,7 +471,8 @@ function planSave(id) {
   if (base.cover_instructor && (base.cover_from > base.cover_until || base.cover_from < base.start_date || base.cover_until > base.end_date)) return toast('The cover dates must fall inside the batch dates', 'error');
   if (base.cover_instructor && base.cover_instructor === base.instructor) return toast('The cover teacher is the same as the instructor', 'error');
   if (!base.cover_instructor) { base.cover_from = null; base.cover_until = null; }
-  var real = !id && g('real'), cn = g('cn');
+  if (base.centre === OTHER && !base.note) return toast('For Other / RTT, type the client or place in Note', 'error');
+  var real = !id && g('real') && base.centre !== OTHER, cn = g('cn');
   if (real && !base.instructor) return toast('Pick an instructor to create the real batch (or untick "Also create the real batch")', 'error');
   if (real && !cn) return toast('Pick the counsellor for the batch', 'error');
   if (!base.start_date || !base.end_date) return toast('Start date and weeks (or end date) are needed', 'error');
@@ -646,7 +664,12 @@ function defaultCounsellor(centre) {
   var home = cs.filter(function (c) { return list(c)[0] === centre; })[0] || cs.filter(function (c) { return list(c).indexOf(centre) >= 0; })[0];
   return home ? home.name : '';
 }
-function pfCentre() { var el = document.getElementById('spf-cn'); if (el) el.innerHTML = cnOptions(document.getElementById('spf-centre').value); }
+function pfCentre() {
+  var c = document.getElementById('spf-centre').value, el = document.getElementById('spf-cn'), real = document.getElementById('spf-real');
+  if (el) el.innerHTML = cnOptions(c);
+  if (real) { real.disabled = c === OTHER; if (c === OTHER) real.checked = false; }
+  var n = document.getElementById('spf-note'); if (n && c === OTHER && !n.value) n.placeholder = 'Client / place, e.g. Tanishq RTT, Bandra store';
+}
 function createGo(id) {
   var pl = findPlan(id), code = document.getElementById('spc-code').value.trim().toUpperCase(), cn = document.getElementById('spc-cn').value, btn = document.getElementById('spc-go');
   if (!pl || !code) return toast('A batch code is needed', 'error');
@@ -659,6 +682,7 @@ function createGo(id) {
 /* Create the real portal batch for a plan, using the same calls the counsellor's Create Batch form makes.
    Cover teacher → co-instructor in cover mode for those dates; otherwise a joint co-instructor if set. */
 function createReal(pl, code, cn, cb) {
+  if (pl.centre === OTHER) return cb('RTT / outside bookings stay in the scheduler (no portal centre)');
   var course = portalCourse(pl);
   if (!course) return cb(pl.course + ' has no single portal course (create DG and CSG separately)');
   var ins = fullName(pl.instructor); if (!ins) return cb('no instructor with a portal name');
@@ -829,9 +853,9 @@ function runsOf(entries) {
   var runs = [], by = {};
   entries.slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; }).forEach(function (e) {
     if (e.hidden) return;
-    var k = e.instructor + '|' + e.label + '|' + e.slot + '|' + e.kind, r = by[k];
+    var k = e.instructor + '|' + e.label + '|' + e.slot + '|' + e.kind + '|' + (e.centre || '') + '|' + (e.place || ''), r = by[k];
     if (r && addDays(r.end, 4) >= e.day && nextWork(r.end) >= e.day) { r.end = e.day; r.ids.push(e.id); return; }
-    r = by[k] = { instructor: e.instructor, label: e.label, slot: e.slot, kind: e.kind, start: e.day, end: e.day, ids: [e.id], note: e.note, source: e.source };
+    r = by[k] = { instructor: e.instructor, label: e.label, slot: e.slot, kind: e.kind, start: e.day, end: e.day, ids: [e.id], note: e.note, source: e.source, centre: e.centre || guessCentre(e.label), place: e.place };
     runs.push(r);
   });
   return runs;
@@ -865,7 +889,7 @@ function drawGrid() {
   });
   (d.plans || []).forEach(function (p) {
     if (p.matched) return;
-    var t = (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + esc(p.centre) + ' <i style="font-weight:400">plan</i>';
+    var t = (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + esc(p.centre === OTHER ? (p.note || 'RTT') : p.centre) + ' <i style="font-weight:400">plan</i>';
     var tt = 'Planned · ' + p.status + ' · ' + p.course + ' · ' + p.centre + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + (p.note ? ' · ' + p.note : '');
     planSegs(p).forEach(function (sg) {
       if (sg.co && !S.showCo) return;
@@ -875,7 +899,7 @@ function drawGrid() {
   });
   runsOf(d.entries).forEach(function (r) {
     var live = r.source !== 'excel';
-    push(r.instructor, r.start, r.end, { ctext: r.kind === 'Class' ? r.label : '', centre: guessCentre(r.label), slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(r.label), title: (r.kind === 'Class' ? 'Old Excel sheet' : r.kind) + ': ' + r.label + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
+    push(r.instructor, r.start, r.end, { ctext: r.kind === 'Class' ? r.label : '', centre: r.centre, slot: r.slot, src: live ? 'live' : 'sheet', fam: famOf(r.label, r.kind), text: esc(entryText(r)), title: (r.kind === 'Class' && !live ? 'Old Excel sheet' : r.kind) + ': ' + entryText(r) + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (r.note ? ' · ' + r.note : ''), info: { entry: r } });
   });
   S.tl = { rows: rows, cols: cols, mode: 'inst' };
   var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? 56 : 36, rows: rows, corner: 'Instructor' });
@@ -915,7 +939,7 @@ function drawCentre() {
   var map = {}; cols.forEach(function (c, i) { map[c.key] = i; });
   var ix = function (a, z) { var s = Math.max(0, map[mondayOf(a)] === undefined ? (a < cols[0].key ? 0 : -1) : map[mondayOf(a)]); var e = map[mondayOf(z)] === undefined ? (z > cols[cols.length - 1].key ? cols.length - 1 : -1) : map[mondayOf(z)]; return s < 0 || e < 0 || s > e ? null : [s, e]; };
   var byFull = {}; d.instructors.forEach(function (i) { if (i.full_name) byFull[i.full_name.trim().toLowerCase()] = i.name; });
-  var rows = CENTRES.map(function (c) { return { key: c, label: c, sub: '', items: [] }; }), rowBy = {};
+  var rows = CENTRES.concat([OTHER]).map(function (c) { return { key: c, label: c === OTHER ? 'Other / RTT' : c, sub: c === OTHER ? 'client sites' : '', items: [] }; }), rowBy = {};
   rows.forEach(function (r) { rowBy[r.key] = r; });
   var plans = 0, none = 0;
   function push(c, a, z, it) { var r = rowBy[c], p = r && ix(a, z); if (!p) return; it.a = p[0]; it.z = p[1]; r.items.push(it); }
@@ -929,8 +953,9 @@ function drawCentre() {
     push(p.centre, p.start_date, p.end_date, { ctext: p.course, centre: p.centre, inst: p.instructor, slot: p.slot, src: 'plan', fam: famOf(p.course), text: (p.status === 'Confirmed' ? '✓ ' : '') + '<b>' + esc(shortOf(p.course)) + '</b> ' + (p.instructor ? esc(p.instructor) : '<span style="color:#b45309">⚠ no instructor</span>'), title: 'Planned · ' + p.status + ' · ' + p.course + ' · ' + fmt(p.start_date) + '–' + fmt(p.end_date) + ' · ' + (p.instructor || 'no instructor yet'), info: { plan: p.id } });
   });
   runsOf(d.entries).forEach(function (r) {
-    if (r.kind !== 'Class') return; var c = guessCentre(r.label); if (!c) return;
-    push(c, r.start, r.end, { ctext: r.label, centre: c, inst: r.instructor, slot: r.slot, src: 'sheet', fam: famOf(r.label), text: esc(r.label) + ' · ' + esc(r.instructor), title: 'Old Excel sheet: ' + r.label + ' · ' + r.instructor + ' · ' + fmt(r.start) + '–' + fmt(r.end) + ' — click to turn into a plan', info: { entry: r } });
+    var c = r.centre; if (!c || (r.kind !== 'Class' && r.kind !== 'Training')) return;
+    var excel = r.source === 'excel';
+    push(c, r.start, r.end, { ctext: r.label, centre: c, inst: r.instructor, slot: r.slot, src: excel ? 'sheet' : 'live', fam: famOf(r.label, r.kind), text: esc(c === OTHER ? entryText(r) : r.label) + ' · ' + esc(r.instructor), title: (excel ? 'Old Excel sheet: ' : r.kind + ': ') + entryText(r) + ' · ' + r.instructor + ' · ' + fmt(r.start) + '–' + fmt(r.end) + (excel ? ' — click to turn into a plan' : ''), info: { entry: r } });
   });
   /* instructor double-booking across centres */
   var cells = S.cv.cells, dbl = 0;
@@ -965,8 +990,8 @@ function sheetCellItems(name, day, slot) {
 }
 function sheetLabel(x) {
   if (x.live) return (x.role === 'Cover' ? '⇄ ' : x.co ? 'co ' : '') + shortOf(x.course) + ' ' + (CC[x.centre] || x.centre);
-  if (x.plan) return (x.role === 'Cover' ? '⇄ ' : x.co ? 'co ' : '') + shortOf(x.course) + ' ' + (CC[x.centre] || x.centre) + ' (plan)';
-  return x.label;
+  if (x.plan) return (x.role === 'Cover' ? '⇄ ' : x.co ? 'co ' : '') + x.label + ' (plan)';
+  return entryText(x);
 }
 function drawSheet() {
   var ins = shown(), ds = days(), today = todayIST();
@@ -1035,6 +1060,7 @@ function paintSel() {
   bar.innerHTML = help + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:8px 10px;font-size:12.5px;min-height:38px">' +
     '<span id="ssh-info" style="min-width:220px">' + (cells.length ? '<b>' + cells.length + ' cell' + (cells.length > 1 ? 's' : '') + '</b> <span style="color:#475569">' + esc(Object.keys(who).join(', ')) + ' · ' + fmt(first.day) + (last.day !== first.day ? '–' + fmt(last.day) : '') + '</span>' : '<span style="color:#64748b">No cells selected</span>') + '</span>' +
     (canEdit() ? '<input id="ssh-text" placeholder="Type e.g. Leave, DG MUM 10, IIJS" style="' + INP + ';width:230px" onkeydown="if(event.key===\'Enter\')IGISched.sheetFill();if(event.key===\'Escape\')this.blur()">' +
+      '<select id="ssh-centre" style="' + INP + ';width:auto"><option value="">Instructor\'s own centre</option>' + centreOptions('') + '</select>' +
       '<select id="ssh-kind" style="' + INP + ';width:auto"><option value="">Auto type</option>' + KINDS.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>' +
       '<button style="' + BTN + '" onclick="IGISched.sheetFill()">Fill</button><button style="' + BTN2 + '" onclick="IGISched.sheetClear()">Clear</button>' +
       '<button style="' + BTN2 + '" onclick="IGISched.sheetReplace()">⇄ Replace teacher</button>' : '') + '</div>' + legendHTML(false);
@@ -1047,7 +1073,9 @@ function sheetFill() {
   /* both halves of the same day selected → one full-day entry */
   var key = {}, rows = [];
   cells.forEach(function (x) { (key[x.name + '|' + x.day] = key[x.name + '|' + x.day] || []).push(x.slot); });
-  Object.keys(key).forEach(function (k) { var p = k.split('|'), sl = key[k]; rows.push({ instructor: p[0], day: p[1], slot: sl.length === 2 ? 'FULL' : sl[0], label: t, kind: kind, created_by: S.me }); });
+  var ce = document.getElementById('ssh-centre').value, place = '';
+  if (ce === OTHER) { place = (prompt('Client or place for this RTT / outside booking (e.g. Tanishq, Bandra store):') || '').trim(); if (!place) return; }
+  Object.keys(key).forEach(function (k) { var p = k.split('|'), sl = key[k]; rows.push({ instructor: p[0], day: p[1], slot: sl.length === 2 ? 'FULL' : sl[0], label: t, kind: kind, centre: ce || guessCentre(t) || homeCentre(p[0]), place: place || null, created_by: S.me }); });
   if (busy.length && !confirm(busy.length + ' of the selected cells already have something. Add "' + t + '" on top (it will show as a clash where it overlaps)?')) return;
   call('schedSave', { rows: rows }, function (e) { if (e) return toast('Could not save: ' + e.message, 'error'); toast('Filled ' + cells.length + ' cell' + (cells.length > 1 ? 's' : '')); load(); });
 }
@@ -1076,7 +1104,7 @@ function sheetReplace() {
 
 window.IGISched = {
   tlEmpty: tlEmpty, tlClick: tlClick, co: function (on) { S.showCo = !!on; draw(); },
-  sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
+  home: homeCentre, sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
   pfCentre: pfCentre, replaceForm: replaceForm, replaceGo: replaceGo, replaceClear: replaceClear,
   createFromPlan: createFromPlan, createGo: createGo, planForm: planForm, pfCourse: pfCourse, pfEnd: pfEnd, planSave: planSave, planDel: planDel, planDelSeries: planDelSeries, view: setView, cvClick: cvClick, cvExport: cvExport,
   cvRange: function (a, b) { if (a) S.cvFrom = a; if (b) S.cvTo = b; loadCentre(); },

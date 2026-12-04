@@ -196,6 +196,15 @@ function centreField(id, sel, place, inp) {
 }
 /* Course dropdown that writes the short name, e.g. DG + Hyderabad → "DG HYD" (2026-12-04, per Sunil). */
 function courseOptions(sel) { return '<option value="">— no course (leave / event / other) —</option>' + COURSES.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === sel ? ' selected' : '') + '>' + c[0] + ' · ' + esc(c[1]) + '</option>'; }).join(''); }
+/* Duration dropdown (2026-12-04, per Sunil): pick weeks and the end date fills itself (Mon–Fri). */
+var DURS = [[0, 'Single day / custom dates'], [1, '1 week'], [2, '2 weeks'], [3, '3 weeks'], [6, '6 weeks'], [7, '7 weeks']];
+function durOptions(sel, noDay) { var has = DURS.some(function (d) { return d[0] === +sel; }); return DURS.map(function (d) { return '<option value="' + d[0] + '"' + (d[0] === +sel ? ' selected' : '') + '>' + (noDay && !d[0] ? 'Choose…' : d[1]) + '</option>'; }).join('') + (sel && !has ? '<option value="' + sel + '" selected>' + sel + ' weeks</option>' : '') + '<option value="custom">Other number of weeks…</option>'; }
+function durPick(el, startId, endId, weeksId) {
+  var v = el.value;
+  if (v === 'custom') { var n = parseInt(prompt('How many weeks?', '4'), 10); if (!(n > 0 && n < 61)) { el.value = '0'; return; } var o = document.createElement('option'); o.value = n; o.textContent = n + ' weeks'; el.insertBefore(o, el.lastChild); el.value = n; v = n; }
+  v = +v; if (weeksId) document.getElementById(weeksId).value = v || '';
+  var st = document.getElementById(startId).value; if (v && st) document.getElementById(endId).value = endFor(st, v);
+}
 function nickFor(short, centre, place) { return short ? short.replace(/-FT$/, ' FT') + ' ' + centreTag(centre, place) : ''; }
 function nick(pre) {
   var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
@@ -204,7 +213,11 @@ function nick(pre) {
   if (!ce && pre === 'ssh') { var sc = selCells()[0]; ce = sc ? homeCentre(sc.name) : 'Mumbai'; }
   var t = document.getElementById(pre === 'ssh' ? 'ssh-text' : 'scf-l'); if (t) t.value = nickFor(co, ce, place);
   var k = document.getElementById(pre === 'ssh' ? 'ssh-kind' : 'scf-k'); if (k) k.value = co === 'CORP' ? 'Training' : 'Class';
-  if (pre === 'scf') { var sl = document.getElementById('scf-s'), row = courseRow(co); if (sl && row && sl.value === 'FULL' && row[2] !== 'FULL') sl.value = row[2]; }
+  if (pre === 'scf') {
+    var sl = document.getElementById('scf-s'), row = courseRow(co); if (sl && row && sl.value === 'FULL' && row[2] !== 'FULL') sl.value = row[2];
+    var dd = document.getElementById('scf-d'), wk = weeksFor(row, document.getElementById('scf-f').value);
+    if (dd && wk && dd.value === '0') { if (![].some.call(dd.options, function (o) { return +o.value === wk; })) { var o = document.createElement('option'); o.value = wk; o.textContent = wk + ' weeks'; dd.insertBefore(o, dd.lastChild); } dd.value = wk; durPick(dd, 'scf-f', 'scf-t'); }
+  }
 }
 function homeCentre(name) { var i = (S.data.instructors || []).filter(function (x) { return x.name === name; })[0]; return (i && i.home_centre) || 'Mumbai'; }
 function entryText(x) {
@@ -238,11 +251,12 @@ function form(v) {
   return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px;font-size:12.5px">' +
     '<label>Instructor<select id="scf-i" style="' + INP + '" onchange="var c=document.getElementById(\'scf-c\');if(c&&!c.dataset.touched)c.value=IGISched.home(this.value);IGISched.nick(\'scf\')">' + insOptions(v.name) + '</select></label>' +
     centreField('scf-c', v.centre || homeCentre(v.name), v.place).replace('<select id="scf-c"', '<select id="scf-c" oninput="this.dataset.touched=1"') +
+    '<label style="grid-column:span 2">Course<select id="scf-co" style="' + INP + '" onchange="IGISched.nick(\'scf\')">' + courseOptions(v.course || '') + '</select></label>' +
     '<label>Half<select id="scf-s" style="' + INP + '">' + slotOptions(v.slot || 'AM') + '</select></label>' +
     '<label>Type<select id="scf-k" style="' + INP + '">' + kindOptions(v.kind || 'Class') + '</select></label>' +
-    '<label>From<input id="scf-f" type="date" style="' + INP + '" value="' + v.from + '"></label>' +
-    '<label>To<input id="scf-t" type="date" style="' + INP + '" value="' + v.to + '"></label>' +
-    '<label style="grid-column:span 2">Course<select id="scf-co" style="' + INP + '" onchange="IGISched.nick(\'scf\')">' + courseOptions(v.course || '') + '</select></label>' +
+    '<label>From<input id="scf-f" type="date" style="' + INP + '" value="' + v.from + '" onchange="var d=document.getElementById(\'scf-d\');if(+d.value)IGISched.dur(d,\'scf-f\',\'scf-t\');else if(document.getElementById(\'scf-t\').value<this.value)document.getElementById(\'scf-t\').value=this.value"></label>' +
+    '<label>Duration<select id="scf-d" style="' + INP + '" onchange="IGISched.dur(this,\'scf-f\',\'scf-t\')">' + durOptions(0) + '</select></label>' +
+    '<label>To (end date)<input id="scf-t" type="date" style="' + INP + '" value="' + v.to + '" oninput="document.getElementById(\'scf-d\').value=\'0\'"></label>' +
     '<label style="grid-column:1/-1">What (filled in from course + centre, or type leave / event)<input id="scf-l" style="' + INP + '" value="' + esc(v.course ? nickFor(v.course, v.centre || homeCentre(v.name)) : '') + '" placeholder="e.g. DG HYD, Leave, IIJS, Tanishq RTT"></label>' +
     '<label style="grid-column:1/-1">Note<input id="scf-n" style="' + INP + '" placeholder="Optional"></label>' +
     '<label style="grid-column:1/-1;display:flex;gap:6px;align-items:center"><input type="checkbox" id="scf-we"> Include Saturdays (Sundays are never included)</label></div>' +
@@ -434,7 +448,7 @@ function planForm(o) {
     '<label style="grid-column:span 2">Course<select id="spf-course" style="' + INP + '" onchange="IGISched.pfCourse()">' + COURSES.map(function (c) { return '<option value="' + esc(c[1]) + '"' + (c[1] === v.course ? ' selected' : '') + '>' + esc(c[1]) + ' (' + c[0] + ')</option>'; }).join('') + (courseRow(v.course) ? '' : '<option selected>' + esc(v.course) + '</option>') + '</select></label>' +
     '<label>Half<select id="spf-slot" style="' + INP + '">' + slotOptions(v.slot) + '</select></label>' +
     '<label>Starts (Monday)<input id="spf-start" type="date" style="' + INP + '" value="' + v.start + '" onchange="IGISched.pfCourse(true)"></label>' +
-    '<label>Weeks<input id="spf-weeks" type="number" min="1" max="60" style="' + INP + '" value="' + (v.weeks || '') + '" oninput="IGISched.pfEnd()" placeholder="Type weeks"></label>' +
+    '<label>Duration<select id="spf-wsel" style="' + INP + '" onchange="IGISched.dur(this,\'spf-start\',\'spf-end\',\'spf-weeks\')">' + durOptions(v.weeks || 0, true) + '</select><input id="spf-weeks" type="hidden" value="' + (v.weeks || '') + '"></label>' +
     '<label>Ends<input id="spf-end" type="date" style="' + INP + '" value="' + (v.end || '') + '"></label>' +
     '<label>Instructor<select id="spf-ins" style="' + INP + '">' + ins + '</select></label>' +
     '<label>Co-instructor (joint)<select id="spf-co" style="' + INP + '">' + co + '</select></label>' +
@@ -467,6 +481,7 @@ function pfCourse(keepSlot) {
   if (!row) return;
   if (!keepSlot) document.getElementById('spf-slot').value = row[2];
   var wk = weeksFor(row, st); document.getElementById('spf-weeks').value = wk || '';
+  var ws = document.getElementById('spf-wsel'); if (ws) { if (wk && ![].some.call(ws.options, function (o) { return +o.value === wk; })) { var o = document.createElement('option'); o.value = wk; o.textContent = wk + ' weeks'; ws.insertBefore(o, ws.lastChild); } ws.value = wk ? String(wk) : '0'; }
   pfEnd(); pfPair();
 }
 function pfEnd() { var st = document.getElementById('spf-start').value, wk = +document.getElementById('spf-weeks').value; document.getElementById('spf-end').value = endFor(st, wk); }
@@ -1118,7 +1133,7 @@ function sheetReplace() {
 
 window.IGISched = {
   tlEmpty: tlEmpty, tlClick: tlClick, co: function (on) { S.showCo = !!on; draw(); },
-  home: homeCentre, nick: nick, sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
+  home: homeCentre, nick: nick, dur: durPick, sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
   pfCentre: pfCentre, replaceForm: replaceForm, replaceGo: replaceGo, replaceClear: replaceClear,
   createFromPlan: createFromPlan, createGo: createGo, planForm: planForm, pfCourse: pfCourse, pfEnd: pfEnd, planSave: planSave, planDel: planDel, planDelSeries: planDelSeries, view: setView, cvClick: cvClick, cvExport: cvExport,
   cvRange: function (a, b) { if (a) S.cvFrom = a; if (b) S.cvTo = b; loadCentre(); },

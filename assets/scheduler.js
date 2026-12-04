@@ -10,7 +10,7 @@
 (function () {
 var S = { month: null, weekends: false, only: null, data: null, cells: null, me: '' };
 var KINDS = ['Class', 'Leave', 'Event', 'Training', 'Travel', 'Other'];
-var KC = { Live: ['#0d1b2e', '#fff'], Class: ['#dbeafe', '#1e3a8a'], Leave: ['#fee2e2', '#991b1b'], Event: ['#fef3c7', '#92400e'], Training: ['#dcfce7', '#166534'], Travel: ['#ede9fe', '#5b21b6'], Other: ['#f1f5f9', '#334155'] };
+var KC = { Live: ['#0d1b2e', '#fff'], Co: ['#fff', '#0d1b2e'], Class: ['#dbeafe', '#1e3a8a'], Leave: ['#fee2e2', '#991b1b'], Event: ['#fef3c7', '#92400e'], Training: ['#dcfce7', '#166534'], Travel: ['#ede9fe', '#5b21b6'], Other: ['#f1f5f9', '#334155'] };
 var SLOT = { 'First Half': 'AM', 'Second Half': 'PM', 'Full Day': 'FULL' };
 var BTN = 'background:#0d1b2e;color:#fff;border:0;border-radius:8px;padding:7px 12px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit';
 var BTN2 = 'background:#fff;color:#0d1b2e;border:1px solid #cbd5e1;border-radius:8px;padding:7px 12px;font-weight:600;font-size:12.5px;cursor:pointer;font-family:inherit';
@@ -57,20 +57,20 @@ function build() {
   d.batches.forEach(function (b) {
     var slot = SLOT[b.batch_slot] || 'FULL';
     var people = [[b.instructor, b.start_date, b.end_date || addDays(b.start_date, 41), 'Instructor']];
-    if (b.co_instructor && b.co_instructor !== b.instructor) people.push([b.co_instructor, b.co_instructor_from || b.start_date, b.co_instructor_until || b.end_date || addDays(b.start_date, 41), 'Co-instructor']);
+    if (b.co_instructor && b.co_instructor !== b.instructor) people.push([b.co_instructor, b.co_instructor_from || b.start_date, b.co_instructor_until || b.end_date || addDays(b.start_date, 41), 'Co-instructor' + (b.co_instructor_mode ? ' (' + b.co_instructor_mode + ')' : '')]);
     people.forEach(function (p) {
       var n = p[0] && byFull[String(p[0]).trim().toLowerCase()]; if (!n) return;
       var a = p[1] > S.from ? p[1] : S.from, z = p[2] < S.to ? p[2] : S.to;
       for (var day = a; day <= z; day = addDays(day, 1)) {
         var w = dow(day); if (w === 0 || w === 6) continue;   // batches run Mon–Fri
-        cell(n, day)[slot].push({ live: true, kind: 'Live', label: b.batch_code, slot: slot, role: p[3], course: b.course, centre: b.centre, start: b.start_date, end: b.end_date });
+        cell(n, day)[slot].push({ live: true, co: p[3] !== 'Instructor', kind: 'Live', label: b.batch_code, slot: slot, role: p[3], course: b.course, centre: b.centre, start: b.start_date, end: b.end_date });
       }
     });
   });
   d.entries.forEach(function (e) {
     if (!cells[e.instructor]) return;
     var c = cell(e.instructor, e.day);
-    var liveOnly = function (arr) { return arr.some(function (x) { return x.live; }); };
+    var liveOnly = function (arr) { return arr.some(function (x) { return x.live && !x.co; }); };
     var covered = e.slot === 'FULL' ? (liveOnly(c.AM) || liveOnly(c.PM) || liveOnly(c.FULL)) : (liveOnly(c[e.slot]) || liveOnly(c.FULL));
     if (e.kind === 'Class' && covered) { e.hidden = true; return; }   // portal batch wins over the planned class
     c[e.slot].push(e);
@@ -89,9 +89,10 @@ function shown() { return S.data.instructors.filter(function (i) { return i.is_a
 function chip(x, clash) {
   var k = KC[x.kind] || KC.Other;
   var t = x.live ? (x.label + ' · ' + x.course + ' · ' + x.centre + ' · ' + x.role + ' · ' + fmt(x.start) + (x.end ? '–' + fmt(x.end) : '')) : (x.kind + ': ' + x.label + (x.note ? ' — ' + x.note : '') + (x.source === 'excel' ? ' (from the Excel sheet)' : x.created_by ? ' · added by ' + x.created_by : ''));
-  return '<div title="' + esc(t) + '" style="background:' + k[0] + ';color:' + k[1] + ';border-radius:6px;padding:2px 6px;margin:1px 0;font-size:11.5px;font-weight:' + (x.live ? 700 : 600) + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (clash ? 'outline:2px solid #dc2626;outline-offset:-1px;' : '') + '">' + (x.live ? '● ' : '') + esc(x.label) + '</div>';
+  if (x.co) k = ['#fff', '#0d1b2e'];
+  return '<div title="' + esc(t) + '" style="' + (x.co ? 'border:1.5px dashed #0d1b2e;' : '') + 'background:' + k[0] + ';color:' + k[1] + ';border-radius:6px;padding:2px 6px;margin:1px 0;font-size:11.5px;font-weight:' + (x.live ? 700 : 600) + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (clash ? 'outline:2px solid #dc2626;outline-offset:-1px;' : '') + '">' + (x.live ? (x.co ? '○ co · ' : '● ') : '') + esc(x.label) + '</div>';
 }
-function clashOf(items) { return items.length > 1; }
+function clashOf(items) { return items.filter(function (x) { return !x.co; }).length > 1; }   // co-instructor support alone is not a clash
 
 function drawBar() {
   var ins = S.data.instructors;
@@ -106,7 +107,7 @@ function drawBar() {
     '<button style="' + BTN2 + '" onclick="IGISched.exportX()">⬇ Excel</button>' +
     (canEdit() ? '<button style="' + BTN2 + '" onclick="IGISched.people()">👥 Instructors</button>' : '') + '</div>' +
     '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:#475569">' +
-    [['Live', '● Portal batch'], ['Class', 'Planned class'], ['Leave', 'Leave'], ['Event', 'Event'], ['Training', 'Training'], ['Travel', 'Travel']].map(function (x) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + KC[x[0]][0] + ';border:1px solid #cbd5e1;vertical-align:-1px"></span> ' + x[1] + '</span>'; }).join('') +
+    [['Live', '● Portal batch'], ['Co', '○ Co-instructor'], ['Class', 'Planned class'], ['Leave', 'Leave'], ['Event', 'Event'], ['Training', 'Training'], ['Travel', 'Travel']].map(function (x) { return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + KC[x[0]][0] + ';border:1px solid #cbd5e1;vertical-align:-1px"></span> ' + x[1] + '</span>'; }).join('') +
     '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;outline:2px solid #dc2626;vertical-align:-1px"></span> Clash</span><span>Click any cell to add or change.</span></div>';
   document.getElementById('sc-bar').innerHTML = h;
 }

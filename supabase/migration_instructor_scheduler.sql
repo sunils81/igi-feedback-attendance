@@ -53,3 +53,5 @@ alter table public.sched_plans
 
 -- 2026-12-04: centre (12 centres or Other for RTT/client sites) and place on schedule entries.
 alter table public.sched_entries add column if not exists centre text, add column if not exists place text;
+
+-- 2026-12-04: 2027 central government gazetted holidays (DoPT list) + Republic Day 2028 added to public.holidays (centre All, type national).

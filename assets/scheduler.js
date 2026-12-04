@@ -39,7 +39,7 @@ function mount(id, opts) {
   opts = opts || {}; S.me = opts.me || ''; S.editable = opts.canEdit !== false;
   if (!S.month) S.month = monthStart(todayIST());
   try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; var m = +localStorage.getItem('igi_sched_months'); if (m >= 1 && m <= 3) S.months = m; } catch (e) {}
-  S.root.innerHTML = '<div id="sc-bar"></div><div id="sc-sum" style="margin:10px 0"></div><div id="sc-grid" style="overflow:auto;max-height:82vh;border:1px solid #e2e8f0;border-radius:12px;background:#fff"></div><div id="sc-modal"></div>';
+  S.root.innerHTML = '<div id="sc-bar"></div><div id="sc-sum" style="margin:10px 0"></div><div id="sc-hol"></div><div id="sc-grid" style="overflow:auto;max-height:82vh;border:1px solid #e2e8f0;border-radius:12px;background:#fff"></div><div id="sc-modal"></div>';
   if (S.view === 'centre') loadCentre(); else load();
 }
 
@@ -222,6 +222,31 @@ function nick(pre) {
     if (dd && wk && dd.value === '0') { if (![].some.call(dd.options, function (o) { return +o.value === wk; })) { var o = document.createElement('option'); o.value = wk; o.textContent = wk + ' weeks'; dd.insertBefore(o, dd.lastChild); } dd.value = wk; durPick(dd, 'scf-f', 'scf-t'); }
   }
 }
+/* Holidays (portal `holidays` table: national for all centres, or one centre). 2026-12-04, per Sunil. */
+function holsOn(day, centre, data) {
+  return ((data || S.data || {}).holidays || []).filter(function (h) { return h.holiday_date === day && (!centre || h.centre === 'All' || h.centre === centre); });
+}
+function holName(list) { return list.map(function (h) { return h.name + (h.centre && h.centre !== 'All' ? ' (' + h.centre + ')' : ''); }).join(', '); }
+function countHolidayClasses() {
+  var n = 0; if (!S.cells) return 0;
+  shown().forEach(function (i) {
+    ((S.data && S.data.holidays) || []).forEach(function (h) {
+      if (h.centre !== 'All' && h.centre !== (i.home_centre || '')) return;
+      var c = (S.cells[i.name] || {})[h.holiday_date]; if (!c) return;
+      ['AM', 'PM'].forEach(function (sl) { if (c[sl].concat(c.FULL).some(function (x) { return !x.co && isTeaching(x); })) n++; });
+    });
+  });
+  return n;
+}
+function isTeaching(x) { return x.live || x.plan || (x.kind === 'Class' || x.kind === 'Training'); }
+function drawHolidays(data, from, to, classesHit) {
+  var el = document.getElementById('sc-hol'); if (!el) return;
+  var hs = ((data || {}).holidays || []).filter(function (h) { return h.holiday_date >= from && h.holiday_date <= to; });
+  if (!hs.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:7px 10px;margin-bottom:10px;font-size:12.5px;color:#881337"><b>🎉 Holidays in view:</b>' +
+    hs.map(function (h) { var w = dow(h.holiday_date); return '<span style="background:#fff;border:1px solid #fecdd3;border-radius:999px;padding:2px 9px">' + DOW[w] + ' ' + fmt(h.holiday_date) + ' · ' + esc(h.name) + (h.centre !== 'All' ? ' (' + esc(h.centre) + ')' : '') + (w === 0 || w === 6 ? ' <span style="color:#9f1239;opacity:.7">weekend</span>' : '') + '</span>'; }).join('') +
+    (classesHit ? '<span style="margin-left:6px;font-weight:700;color:#be123c">⚠ ' + classesHit + ' class half-day' + (classesHit > 1 ? 's' : '') + ' fall on a holiday (marked 🎉)</span>' : '') + '</div>';
+}
 function homeCentre(name) { var i = (S.data.instructors || []).filter(function (x) { return x.name === name; })[0]; return (i && i.home_centre) || 'Mumbai'; }
 function entryText(x) {
   var c = x.centre, tag = c ? centreTag(c, x.place) : '';
@@ -234,7 +259,8 @@ function kindOptions(sel) { return KINDS.map(function (k) { return '<option' + (
 function cellOpen(name, day, slot) {
   var c = S.cells[name][day] || { AM: [], PM: [], FULL: [] };
   var items = slot === 'FULL' ? c.AM.concat(c.PM, c.FULL) : c[slot].concat(c.FULL);
-  var h = '<div class="sub" style="margin:0 0 8px">' + esc(name) + ' · ' + DOW[dow(day)] + ' ' + fmt(day) + ' · ' + (slot === 'AM' ? 'First half' : slot === 'PM' ? 'Second half' : 'Full day') + '</div>';
+  var hh = holsOn(day, homeCentre(name));
+  var h = (hh.length ? '<div style="background:#fff1f2;border:1px solid #fecdd3;color:#881337;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:12.5px">🎉 Holiday: <b>' + esc(holName(hh)) + '</b></div>' : '') + '<div class="sub" style="margin:0 0 8px">' + esc(name) + ' · ' + DOW[dow(day)] + ' ' + fmt(day) + ' · ' + (slot === 'AM' ? 'First half' : slot === 'PM' ? 'Second half' : 'Full day') + '</div>';
   if (items.length) {
     h += items.map(function (x) {
       if (x.plan) return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) + '<div style="margin-top:4px;color:#475569">' + esc(x.course) + ' · ' + esc(x.centre) + ' · ' + esc(x.role) + ' · ' + fmt(x.start) + ' to ' + fmt(x.end) + ' · ' + esc(x.status) + '</div>' + (canEdit() ? '<button style="' + BTN2 + ';margin-top:6px" onclick="IGISched.planForm({id:' + x.planId + '})">Edit plan</button>' : '') + '</div>';
@@ -546,6 +572,10 @@ function planSave(id) {
         });
       });
     }
+    if (!e) rows.forEach(function (r) {
+      var hh = (d.holidays || []).filter(function (h) { var w = dow(h.holiday_date); return w !== 0 && w !== 6 && h.holiday_date >= r.start_date && h.holiday_date <= r.end_date && (h.centre === 'All' || h.centre === r.centre); });
+      if (hh.length) msgs.push('🎉 ' + shortOf(r.course) + ' ' + (CC[r.centre] || r.centre) + ' from ' + fmt(r.start_date) + ' has ' + hh.length + ' holiday' + (hh.length > 1 ? 's' : '') + ' inside: ' + hh.map(function (h) { return fmt(h.holiday_date) + ' ' + h.name; }).join(', ') + ' — you may want to extend the end date');
+    });
     if (msgs.length && !confirm('Heads up:\n\n' + msgs.slice(0, 8).join('\n') + (msgs.length > 8 ? '\n…and ' + (msgs.length - 8) + ' more' : '') + '\n\nSave anyway?')) return;
     call('schedPlanSave', id ? { id: id, rows: rows } : { rows: rows }, function (e2, sv) {
       if (e2) return toast('Could not save: ' + e2.message, 'error');
@@ -845,7 +875,7 @@ function renderTimeline(opts) {
     groups.map(function (g, gi) { return '<div style="width:' + g.n * W + 'px;flex:none;box-sizing:border-box;padding:5px 6px 0;font-size:11.5px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;' + (gi ? 'border-left:1.5px solid #94a3b8' : '') + '">' + esc(g.g) + '</div>'; }).join('') + '</div>';
   h += '<div style="display:flex"><div style="width:' + LW + 'px;flex:none;position:sticky;left:0;background:#fff;z-index:6;padding:2px 8px 6px;font-size:11px;color:#64748b;display:flex;align-items:flex-end">' + esc(opts.corner || '') + '</div>';
   opts.cols.forEach(function (c) {
-    h += '<div style="width:' + W + 'px;flex:none;text-align:center;font-size:10.5px;line-height:1.25;padding:4px 0;color:' + (c.today ? '#b45309' : '#475569') + ';font-weight:' + (c.today ? 800 : 500) + ';background:' + (c.today ? '#fffbeb' : c.shade ? '#f8fafc' : '#fff') + (c.first ? ';border-left:1.5px solid #94a3b8' : '') + '">' + esc(c.label) + '<div style="color:#94a3b8">' + esc(c.sub || '') + '</div></div>';
+    h += '<div' + (c.hol ? ' title="🎉 ' + esc(c.hol) + '"' : '') + ' style="width:' + W + 'px;flex:none;text-align:center;font-size:10.5px;line-height:1.25;padding:4px 0;color:' + (c.hol ? '#be123c' : c.today ? '#b45309' : '#475569') + ';font-weight:' + (c.today || c.hol ? 800 : 500) + ';background:' + (c.hol ? '#ffe4e6' : c.today ? '#fffbeb' : c.shade ? '#f8fafc' : '#fff') + (c.first ? ';border-left:1.5px solid #94a3b8' : '') + '">' + esc(c.label) + '<div style="color:' + (c.hol ? '#be123c' : '#94a3b8') + '">' + (c.hol ? '🎉' : esc(c.sub || '')) + '</div></div>';
   });
   h += '</div></div>';
   /* rows */
@@ -855,7 +885,7 @@ function renderTimeline(opts) {
       '<div style="width:' + LW + 'px;flex:none;position:sticky;left:0;z-index:3;background:inherit;padding:6px 8px;border-right:1px solid #e2e8f0"><div style="font-weight:700;font-size:13px;color:#0f172a">' + esc(r.label) + '</div><div style="font-size:11px;color:#64748b">' + esc(r.sub || '') + '</div>' +
       '<div style="font-size:9.5px;color:#94a3b8;margin-top:2px">1st half ▸<br>2nd half ▸</div></div>' +
       '<div style="position:relative;height:' + H + 'px;width:' + (n * W) + 'px;flex:none;cursor:' + (canEdit() ? 'copy' : 'default') + '" onclick="IGISched.tlEmpty(event,' + ri + ')">';
-    opts.cols.forEach(function (c, ci) { if (c.shade || c.today || c.first) h += '<div style="position:absolute;top:0;bottom:0;left:' + ci * W + 'px;width:' + W + 'px;background:' + (c.today ? '#fffbeb' : c.shade ? '#f8fafc' : 'transparent') + (c.first ? ';border-left:1.5px solid #cbd5e1' : '') + ';pointer-events:none"></div>'; });
+    opts.cols.forEach(function (c, ci) { if (c.shade || c.today || c.first || c.hol) h += '<div style="position:absolute;top:0;bottom:0;left:' + ci * W + 'px;width:' + W + 'px;background:' + (c.hol ? 'repeating-linear-gradient(45deg,#ffe4e6 0 4px,#fff1f2 4px 8px)' : c.today ? '#fffbeb' : c.shade ? '#f8fafc' : 'transparent') + (c.first ? ';border-left:1.5px solid #cbd5e1' : '') + ';pointer-events:none"></div>'; });
     for (var t = 0; t < tracks; t++) h += '<div style="position:absolute;left:0;right:0;top:' + (3 + t * (2 * LANE + GAP) + LANE) + 'px;border-top:1px dashed #eef2f7;pointer-events:none"></div>';
     r.items.forEach(function (it, ii) {
       var top = 3 + it.track * (2 * LANE + GAP) + (it.slot === 'PM' ? LANE : 0), hh = (it.slot === 'FULL' ? 2 * LANE : LANE) - 3;
@@ -903,7 +933,7 @@ function colIndex(cols) {
 }
 function drawGrid() {
   var d = S.data, ds = days(), today = todayIST();
-  var cols = ds.map(function (x, i) { var w = dow(x); return { key: x, label: String(+x.slice(8)), sub: DOW[w].charAt(0), shade: w === 0 || w === 6, today: x === today, first: w === 1 && i > 0, group: monthLabel(x) }; });
+  var cols = ds.map(function (x, i) { var w = dow(x), hl = holsOn(x, null).filter(function (h) { return h.centre === 'All'; }); return { hol: hl.length ? holName(hl) : '', key: x, label: String(+x.slice(8)), sub: DOW[w].charAt(0), shade: w === 0 || w === 6, today: x === today, first: w === 1 && i > 0, group: monthLabel(x) }; });
   var ix = colIndex(cols), byFull = {};
   d.instructors.forEach(function (i) { if (i.full_name) byFull[i.full_name.trim().toLowerCase()] = i.name; });
   var rows = shown().map(function (ins) { return { key: ins.name, label: ins.name, sub: ins.home_centre || '', items: [] }; }), rowBy = {};
@@ -935,6 +965,7 @@ function drawGrid() {
   S.tl = { rows: rows, cols: cols, mode: 'inst' };
   var g = document.getElementById('sc-grid'); g.innerHTML = renderTimeline({ cols: cols, colW: S.only ? (S.months > 1 ? 34 : 56) : (S.months === 3 ? 19 : S.months === 2 ? 26 : 36), rows: rows, corner: 'Instructor' });
   var clashes = rows.reduce(function (n, r) { return n + r.items.filter(function (i) { return i.clash; }).length; }, 0);
+  drawHolidays(d, S.from, S.to, countHolidayClasses());
   document.getElementById('sc-sum').innerHTML = legendHTML(false) + (clashes ? '<div style="margin-top:8px;color:#b91c1c;font-size:13px;font-weight:600">⚠ ' + clashes + ' bookings overlap in this view (red outline).</div>' : '');
 }
 function drawSummary() { }
@@ -965,7 +996,8 @@ function drawCentre() {
   var d = S.cv.data, today = todayIST(), cols = [], lastM = '';
   for (var w = S.cv.from; w <= S.cv.to; w = addDays(w, 7)) {
     var m = w.slice(0, 7), first = m !== lastM; lastM = m;
-    cols.push({ key: w, label: String(+w.slice(8)), sub: '', first: first && cols.length > 0, today: today >= w && today <= addDays(w, 6), group: D(w).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) });
+    var wh = (d.holidays || []).filter(function (h) { return h.holiday_date >= w && h.holiday_date <= addDays(w, 4); });
+    cols.push({ hol: wh.length ? wh.map(function (h) { return fmt(h.holiday_date) + ' ' + h.name + (h.centre !== 'All' ? ' (' + h.centre + ')' : ''); }).join(', ') : '', key: w, label: String(+w.slice(8)), sub: '', first: first && cols.length > 0, today: today >= w && today <= addDays(w, 6), group: D(w).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) });
   }
   var map = {}; cols.forEach(function (c, i) { map[c.key] = i; });
   var ix = function (a, z) { var s = Math.max(0, map[mondayOf(a)] === undefined ? (a < cols[0].key ? 0 : -1) : map[mondayOf(a)]); var e = map[mondayOf(z)] === undefined ? (z > cols[cols.length - 1].key ? cols.length - 1 : -1) : map[mondayOf(z)]; return s < 0 || e < 0 || s > e ? null : [s, e]; };
@@ -997,6 +1029,7 @@ function drawCentre() {
   S.tl = { rows: rows, cols: cols, mode: 'centre' };
   document.getElementById('sc-grid').innerHTML = renderTimeline({ cols: cols, colW: 30, rows: rows, corner: 'Week of (Mon)', noClash: true });
   rows.forEach(function (r, ri) { r.items.forEach(function (it, ii) { if (it.xclash) { var el = document.querySelectorAll('#sc-grid [onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')"]')[0]; if (el) el.style.boxShadow = '0 0 0 2px #dc2626'; } }); });
+  drawHolidays(d, S.cv.from, S.cv.to, 0);
   document.getElementById('sc-sum').innerHTML = legendHTML(true) +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-top:10px">' +
     '<span style="background:#f1f5f9;border-radius:8px;padding:5px 10px"><b>' + plans + '</b> planned batches</span>' +
@@ -1029,22 +1062,26 @@ function drawSheet() {
   S.sheet = { ins: ins, days: ds, cols: [] };
   ins.forEach(function (i) { S.sheet.cols.push({ name: i.name, slot: 'AM' }, { name: i.name, slot: 'PM' }); });
   var TH = 'position:sticky;top:0;background:#f1f5f9;color:#0f172a;font-size:12px;padding:5px 4px;z-index:2;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;height:22px;box-sizing:border-box';
-  var h = '<table id="ssh" style="border-collapse:separate;border-spacing:0;table-layout:fixed;user-select:none;font-size:12px;width:' + (86 + S.sheet.cols.length * 104) + 'px"><colgroup><col style="width:86px">' + S.sheet.cols.map(function () { return '<col style="width:104px">'; }).join('') + '</colgroup><thead><tr><th style="' + TH + ';left:0;z-index:3;width:86px" rowspan="2">Date</th>' +
+  var h = '<table id="ssh" style="border-collapse:separate;border-spacing:0;table-layout:fixed;user-select:none;font-size:12px;width:' + (128 + S.sheet.cols.length * 104) + 'px"><colgroup><col style="width:128px">' + S.sheet.cols.map(function () { return '<col style="width:104px">'; }).join('') + '</colgroup><thead><tr><th style="' + TH + ';left:0;z-index:3;width:128px" rowspan="2">Date</th>' +
     ins.map(function (i) { return '<th colspan="2" style="' + TH + '">' + esc(i.name) + '</th>'; }).join('') + '</tr><tr>' +
     ins.map(function () { return '<th style="' + TH + ';top:22px;width:104px;font-weight:500;color:#64748b">1st half</th><th style="' + TH + ';top:22px;width:104px;font-weight:500;color:#64748b">2nd half</th>'; }).join('') + '</tr></thead><tbody>';
   var lastM = '';
   ds.forEach(function (d, r) {
     var w = dow(d), we = w === 0 || w === 6;
     if (d.slice(0, 7) !== lastM) { if (lastM) h += '<tr><td colspan="' + (S.sheet.cols.length + 1) + '" style="position:sticky;left:0;background:#0f172a0d;padding:6px 8px;font-weight:800;font-size:12.5px;color:#0f172a;border-top:2px solid #94a3b8">' + esc(monthLabel(d)) + '</td></tr>'; lastM = d.slice(0, 7); }
-    h += '<tr><td style="position:sticky;left:0;z-index:1;background:' + (d === today ? '#fffbeb' : we ? '#f1f5f9' : '#fff') + ';border-bottom:1px solid #eef2f7;border-right:1px solid #e2e8f0;padding:2px 6px;font-weight:' + (d === today ? 800 : 600) + ';white-space:nowrap' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + DOW[w] + ' ' + fmt(d) + '</td>';
+    var hAll = holsOn(d, null), hNat = hAll.filter(function (x) { return x.centre === 'All'; });
+    h += '<tr><td' + (hAll.length ? ' title="🎉 ' + esc(holName(hAll)) + '"' : '') + ' style="position:sticky;left:0;z-index:1;background:' + (hNat.length ? '#ffe4e6' : d === today ? '#fffbeb' : we ? '#f1f5f9' : '#fff') + ';color:' + (hAll.length ? '#be123c' : '#0f172a') + ';border-bottom:1px solid #eef2f7;border-right:1px solid #e2e8f0;padding:2px 6px;font-weight:' + (d === today ? 800 : 600) + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + DOW[w] + ' ' + fmt(d) + (hAll.length ? ' <span style="font-size:10.5px;font-weight:700">🎉 ' + esc(hAll[0].name) + '</span>' : '') + '</td>';
     S.sheet.cols.forEach(function (col, c) {
       var it = sheetCellItems(col.name, d, col.slot), cl = clashOf(it), first = it.filter(function (x) { return !x.co; })[0] || it[0];
+      var cHol = holsOn(d, homeCentre(col.name)), hc = cHol.length && it.some(isTeaching);
       var f = first ? FAM[famOf(first.course || first.label, first.live || first.plan ? null : first.kind)] || FAM.OTHER : null;
       var bg = we ? '#f8fafc' : '#fff', fg = '#0f172a', extra = '';
       if (first) { bg = first.plan ? '#fff' : f[0]; fg = f[2]; extra = first.plan ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-style:italic;' : first.live ? 'box-shadow:inset 3px 0 0 ' + f[1] + ';font-weight:600;' : ''; }
       if (cl) { fg = '#b91c1c'; extra += 'font-weight:700;'; }
-      var txt = it.map(sheetLabel).join(' / ');
-      h += '<td data-r="' + r + '" data-c="' + c + '" title="' + esc(txt) + '" style="background:' + bg + ';color:' + fg + ';' + extra + 'border-bottom:1px solid #eef2f7;border-right:1px solid ' + (c % 2 ? '#cbd5e1' : '#eef2f7') + ';padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:19px;cursor:cell' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + (cl ? '⚠ ' : '') + esc(txt) + '</td>';
+      if (cHol.length && !first) bg = 'repeating-linear-gradient(45deg,#ffe4e6 0 4px,#fff1f2 4px 8px)';
+      if (hc) { extra += 'outline:2px dashed #e11d48;outline-offset:-2px;'; }
+      var txt = it.map(sheetLabel).join(' / ') + (hc ? ' — on holiday: ' + holName(cHol) : '');
+      h += '<td data-r="' + r + '" data-c="' + c + '" title="' + esc(txt) + '" style="background:' + bg + ';color:' + fg + ';' + extra + 'border-bottom:1px solid #eef2f7;border-right:1px solid ' + (c % 2 ? '#cbd5e1' : '#eef2f7') + ';padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:19px;cursor:cell' + (w === 1 ? ';border-top:2px solid #cbd5e1' : '') + '">' + (hc ? '🎉 ' : '') + (cl ? '⚠ ' : '') + esc(it.map(sheetLabel).join(' / ')) + '</td>';
     });
     h += '</tr>';
   });
@@ -1070,6 +1107,7 @@ function drawSheet() {
     });
   }
   S.sel = null; paintSel();
+  drawHolidays(S.data, S.from, S.to, countHolidayClasses());
 }
 function selCells() {
   if (!S.sel || !S.sheet) return [];

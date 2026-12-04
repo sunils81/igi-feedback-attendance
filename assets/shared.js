@@ -8570,7 +8570,9 @@ window.gasGet = (function () {
         GETALL('batches', 'select=batch_code,centre,course,batch_slot,start_date,end_date,instructor,co_instructor,co_instructor_from,co_instructor_until,co_instructor_mode&is_active=eq.true&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',end_date.is.null)&order=batch_code.asc', function (e3, bat) {
           GETALL('sched_plans', 'select=*&start_date=lte.' + to + '&end_date=gte.' + from + '&status=neq.Cancelled&order=start_date.asc,id.asc', function (e4, pl) {
             GET('users_public', 'role=eq.Counselor&is_active=eq.true&select=name,centres&order=name.asc', function (e5, cs) {
-              cb(null, { status: 'ok', instructors: ins || [], entries: ent || [], batches: e3 ? [] : (bat || []), plans: e4 ? [] : (pl || []), counsellors: e5 ? [] : (cs || []) });
+              GET('holidays', 'select=holiday_date,name,centre,type&holiday_date=gte.' + from + '&holiday_date=lte.' + to + '&order=holiday_date.asc', function (e6, hs) {
+                cb(null, { status: 'ok', instructors: ins || [], entries: ent || [], batches: e3 ? [] : (bat || []), plans: e4 ? [] : (pl || []), counsellors: e5 ? [] : (cs || []), holidays: e6 ? [] : (hs || []) });
+              });
             });
           });
         });

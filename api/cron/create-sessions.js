@@ -70,8 +70,19 @@ export default async function handler(req, res) {
   // Saturday is a teaching day only for the 2027 3-week (full-day, Mon-Sat) DG/CSG plan.
   const saturdayOnly = dayOfWeek === 6;
   if (dayOfWeek === 0) {
-    return res.status(200).json({ date: today, message: 'Weekend — no auto sessions', created: [], skipped: [], errors: [] });
+    return res.status(200).json({ date: today, message: 'Sunday — no auto sessions', created: [], skipped: [], errors: [] });
   }
+
+  /* Holidays (2026-12-04, per Sunil): no auto session on a holiday — national ('All') or the
+     batch's own centre. The instructor can still create one by hand. Days lost to a holiday
+     are made up on the 1st and 3rd Saturday of the month: on those Saturdays a session is
+     created for any running batch that has lost more weekdays to holidays than it has
+     already made up on Saturdays. */
+  const dom = Number(today.slice(8, 10));
+  const makeupSaturday = saturdayOnly && ((dom >= 1 && dom <= 7) || (dom >= 15 && dom <= 21));
+  let holidays = [];
+  try { holidays = await supaGet('holidays', 'select=holiday_date,centre,name'); } catch (e) { errors.push({ batch: '-', error: 'holidays: ' + e.message }); }
+  const holidayFor = (day, centre) => holidays.filter(h => h.holiday_date === day && (h.centre === 'All' || h.centre === centre));
 
   try {
     // Fetch all active batches where today is within the batch dates.
@@ -82,16 +93,34 @@ export default async function handler(req, res) {
     // those batches from ever getting an auto-created session.
     const batches = await supaGet(
       'batches',
-      `and=(or(is_active.is.null,is_active.eq.true),start_date.lte.${today},or(end_date.is.null,end_date.gte.${today}))&select=batch_code,course,type,start_date,instructor,co_instructor,co_instructor_until`
+      `and=(or(is_active.is.null,is_active.eq.true),start_date.lte.${today},or(end_date.is.null,end_date.gte.${today}))&select=batch_code,centre,course,type,start_date,instructor,co_instructor,co_instructor_mode,co_instructor_from,co_instructor_until`
     );
 
     for (const b of batches) {
-      if (saturdayOnly && !/\(3 Weeks\)$/.test(syllabiLib.syllabusKeyFor(b))) continue;
+      const threeWeek = /\(3 Weeks\)$/.test(syllabiLib.syllabusKeyFor(b));
+      if (saturdayOnly && !threeWeek && !makeupSaturday) continue;
+      const hol = holidayFor(today, b.centre);
+      if (hol.length) { skipped.push({ batch: b.batch_code, reason: 'holiday: ' + hol.map(h => h.name).join(', ') }); continue; }
       try {
+        if (saturdayOnly && !threeWeek) {
+          // Make-up Saturday: only for a batch that is behind because of holidays.
+          const since = b.start_date || today;
+          const lost = holidays.filter(h => h.holiday_date >= since && h.holiday_date < today && (h.centre === 'All' || h.centre === b.centre)
+            && [1, 2, 3, 4, 5].indexOf(new Date(h.holiday_date + 'T00:00:00Z').getUTCDay()) !== -1);
+          const uniqueLost = Array.from(new Set(lost.map(h => h.holiday_date))).length;
+          if (!uniqueLost) continue;
+          const pastSat = await supaGet('sessions', `batch_code=eq.${encodeURIComponent(b.batch_code)}&session_date=gte.${since}&session_date=lt.${today}&session_type=neq.Cancelled&select=session_date`);
+          const madeUp = pastSat.filter(s => new Date(s.session_date + 'T00:00:00Z').getUTCDay() === 6).length;
+          if (madeUp >= uniqueLost) { skipped.push({ batch: b.batch_code, reason: 'no holiday days left to make up' }); continue; }
+        }
         // Effective instructor for TODAY: co_instructor takes precedence while active
         // (same rule used everywhere else — student portal, proctor room, etc.)
+        // A cover counts only inside its from/until window (2026-12-04 — the scheduler now
+        // sets dated covers; before, a cover starting next week took over immediately).
         const effectiveInstructor =
-          (b.co_instructor && (!b.co_instructor_until || b.co_instructor_until >= today))
+          (b.co_instructor
+            && (!b.co_instructor_from || b.co_instructor_from <= today)
+            && (!b.co_instructor_until || b.co_instructor_until >= today))
             ? b.co_instructor
             : (b.instructor || '');
         // Check if a session already exists for this batch today (idempotency guard)
@@ -165,6 +194,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       date: today,
+      makeupSaturday,
       batchesProcessed: batches.length,
       created,
       skipped,

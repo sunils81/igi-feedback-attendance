@@ -170,7 +170,7 @@ function drawBar() {
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.weekends ? ' checked' : '') + ' onchange="IGISched.we(this.checked)"> Show Sat/Sun</label>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.showCo ? ' checked' : '') + ' onchange="IGISched.co(this.checked)"> Show co-instructors</label>' +
     '<span style="flex:1"></span>' +
-    (canEdit() ? '<button style="' + BTN + '" onclick="IGISched.planForm()">+ Plan a batch</button><button style="' + BTN2 + '" onclick="IGISched.assign()">+ Leave / event</button>' : '') +
+    (canEdit() ? '<button style="' + BTN + '" onclick="IGISched.planForm()">+ Plan a batch</button><button style="' + BTN2 + '" onclick="IGISched.assign()">+ Add booking</button>' : '') +
     '<button style="' + BTN2 + '" onclick="IGISched.free()">🔍 Find a free instructor</button>' +
     '<button style="' + BTN2 + '" onclick="IGISched.exportX()">⬇ Excel</button>' +
     (canEdit() ? '<button style="' + BTN2 + '" onclick="IGISched.people()">👥 Instructors</button>' : '') + '</div>' +
@@ -191,8 +191,20 @@ function insOptions(sel) { return S.data.instructors.filter(function (i) { retur
 var OTHER = 'Other';
 function centreOptions(sel) { return CENTRES.map(function (c) { return '<option' + (c === sel ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '<option value="Other"' + (sel === OTHER ? ' selected' : '') + '>Other (RTT / client site)</option>'; }
 function centreField(id, sel, place, inp) {
-  return '<label>Centre<select id="' + id + '" style="' + INP + '" onchange="var p=document.getElementById(\'' + id + '-pw\');if(p)p.style.display=this.value===\'Other\'?\'\':\'none\'">' + centreOptions(sel) + '</select></label>' +
-    '<label id="' + id + '-pw" style="' + (sel === OTHER ? '' : 'display:none') + '">Client / place (RTT)<input id="' + id + '-place" style="' + INP + '" value="' + esc(place || '') + '" placeholder="e.g. Tanishq, Bandra store"></label>';
+  return '<label>Centre<select id="' + id + '" style="' + INP + '" onchange="var p=document.getElementById(\'' + id + '-pw\');if(p)p.style.display=this.value===\'Other\'?\'\':\'none\';IGISched.nick(this.id.split(\'-\')[0])">' + centreOptions(sel) + '</select></label>' +
+    '<label id="' + id + '-pw" style="' + (sel === OTHER ? '' : 'display:none') + '">Client / place (RTT)<input id="' + id + '-place" style="' + INP + '" value="' + esc(place || '') + '" placeholder="e.g. Tanishq, Bandra store" oninput="IGISched.nick(this.id.split(\'-\')[0])"></label>';
+}
+/* Course dropdown that writes the short name, e.g. DG + Hyderabad → "DG HYD" (2026-12-04, per Sunil). */
+function courseOptions(sel) { return '<option value="">— no course (leave / event / other) —</option>' + COURSES.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === sel ? ' selected' : '') + '>' + c[0] + ' · ' + esc(c[1]) + '</option>'; }).join(''); }
+function nickFor(short, centre, place) { return short ? short.replace(/-FT$/, ' FT') + ' ' + centreTag(centre, place) : ''; }
+function nick(pre) {
+  var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+  var co = g(pre + '-co'); if (!co) return;
+  var ce = g(pre + '-c'), place = g(pre + '-c-place');
+  if (!ce && pre === 'ssh') { var sc = selCells()[0]; ce = sc ? homeCentre(sc.name) : 'Mumbai'; }
+  var t = document.getElementById(pre === 'ssh' ? 'ssh-text' : 'scf-l'); if (t) t.value = nickFor(co, ce, place);
+  var k = document.getElementById(pre === 'ssh' ? 'ssh-kind' : 'scf-k'); if (k) k.value = co === 'CORP' ? 'Training' : 'Class';
+  if (pre === 'scf') { var sl = document.getElementById('scf-s'), row = courseRow(co); if (sl && row && sl.value === 'FULL' && row[2] !== 'FULL') sl.value = row[2]; }
 }
 function homeCentre(name) { var i = (S.data.instructors || []).filter(function (x) { return x.name === name; })[0]; return (i && i.home_centre) || 'Mumbai'; }
 function entryText(x) {
@@ -224,18 +236,19 @@ function cellOpen(name, day, slot) {
 
 function form(v) {
   return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px;font-size:12.5px">' +
-    '<label>Instructor<select id="scf-i" style="' + INP + '" onchange="var c=document.getElementById(\'scf-c\');if(c&&!c.dataset.touched)c.value=IGISched.home(this.value)">' + insOptions(v.name) + '</select></label>' +
+    '<label>Instructor<select id="scf-i" style="' + INP + '" onchange="var c=document.getElementById(\'scf-c\');if(c&&!c.dataset.touched)c.value=IGISched.home(this.value);IGISched.nick(\'scf\')">' + insOptions(v.name) + '</select></label>' +
     centreField('scf-c', v.centre || homeCentre(v.name), v.place).replace('<select id="scf-c"', '<select id="scf-c" oninput="this.dataset.touched=1"') +
     '<label>Half<select id="scf-s" style="' + INP + '">' + slotOptions(v.slot || 'AM') + '</select></label>' +
     '<label>Type<select id="scf-k" style="' + INP + '">' + kindOptions(v.kind || 'Class') + '</select></label>' +
     '<label>From<input id="scf-f" type="date" style="' + INP + '" value="' + v.from + '"></label>' +
     '<label>To<input id="scf-t" type="date" style="' + INP + '" value="' + v.to + '"></label>' +
-    '<label style="grid-column:1/-1">What (batch, leave reason, event)<input id="scf-l" style="' + INP + '" placeholder="e.g. DG MUM 10, Leave, IIJS, Tanishq RTT"></label>' +
+    '<label style="grid-column:span 2">Course<select id="scf-co" style="' + INP + '" onchange="IGISched.nick(\'scf\')">' + courseOptions(v.course || '') + '</select></label>' +
+    '<label style="grid-column:1/-1">What (filled in from course + centre, or type leave / event)<input id="scf-l" style="' + INP + '" value="' + esc(v.course ? nickFor(v.course, v.centre || homeCentre(v.name)) : '') + '" placeholder="e.g. DG HYD, Leave, IIJS, Tanishq RTT"></label>' +
     '<label style="grid-column:1/-1">Note<input id="scf-n" style="' + INP + '" placeholder="Optional"></label>' +
     '<label style="grid-column:1/-1;display:flex;gap:6px;align-items:center"><input type="checkbox" id="scf-we"> Include Saturdays (Sundays are never included)</label></div>' +
     '<div style="margin-top:10px"><button style="' + BTN + '" onclick="IGISched.add()">Add to schedule</button></div>';
 }
-function assign() { var t = todayIST(); modal('Leave, event or other booking', '<div class="sub" style="margin:0">Mon–Fri between the dates. To plan a future batch, use <b>+ Plan a batch</b> instead.</div>' + form({ name: S.only || (S.data.instructors[0] || {}).name, from: t, to: t, slot: 'FULL', kind: 'Leave' })); }
+function assign() { var t = todayIST(); modal('Add to schedule', '<div class="sub" style="margin:0">Mon–Fri between the dates. Pick a course and centre and the name fills in (e.g. DG HYD), or type Leave / an event. For a batch the portal should create too, use <b>+ Plan a batch</b>.</div>' + form({ name: S.only || (S.data.instructors[0] || {}).name, from: t, to: t, slot: 'FULL', kind: 'Leave' })); }
 
 function add() {
   var g = function (id) { var e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value.trim()) : ''; };
@@ -1060,7 +1073,8 @@ function paintSel() {
   bar.innerHTML = help + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:8px 10px;font-size:12.5px;min-height:38px">' +
     '<span id="ssh-info" style="min-width:220px">' + (cells.length ? '<b>' + cells.length + ' cell' + (cells.length > 1 ? 's' : '') + '</b> <span style="color:#475569">' + esc(Object.keys(who).join(', ')) + ' · ' + fmt(first.day) + (last.day !== first.day ? '–' + fmt(last.day) : '') + '</span>' : '<span style="color:#64748b">No cells selected</span>') + '</span>' +
     (canEdit() ? '<input id="ssh-text" placeholder="Type e.g. Leave, DG MUM 10, IIJS" style="' + INP + ';width:230px" onkeydown="if(event.key===\'Enter\')IGISched.sheetFill();if(event.key===\'Escape\')this.blur()">' +
-      '<select id="ssh-centre" style="' + INP + ';width:auto"><option value="">Instructor\'s own centre</option>' + centreOptions('') + '</select>' +
+      '<select id="ssh-co" style="' + INP + ';width:150px" onchange="IGISched.nick(\'ssh\')">' + courseOptions('').replace('— no course (leave / event / other) —', 'Course…') + '</select>' +
+      '<select id="ssh-c" style="' + INP + ';width:auto" onchange="IGISched.nick(\'ssh\')"><option value="">Instructor\'s own centre</option>' + centreOptions('') + '</select>' +
       '<select id="ssh-kind" style="' + INP + ';width:auto"><option value="">Auto type</option>' + KINDS.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>' +
       '<button style="' + BTN + '" onclick="IGISched.sheetFill()">Fill</button><button style="' + BTN2 + '" onclick="IGISched.sheetClear()">Clear</button>' +
       '<button style="' + BTN2 + '" onclick="IGISched.sheetReplace()">⇄ Replace teacher</button>' : '') + '</div>' + legendHTML(false);
@@ -1073,7 +1087,7 @@ function sheetFill() {
   /* both halves of the same day selected → one full-day entry */
   var key = {}, rows = [];
   cells.forEach(function (x) { (key[x.name + '|' + x.day] = key[x.name + '|' + x.day] || []).push(x.slot); });
-  var ce = document.getElementById('ssh-centre').value, place = '';
+  var ce = document.getElementById('ssh-c').value, place = '';
   if (ce === OTHER) { place = (prompt('Client or place for this RTT / outside booking (e.g. Tanishq, Bandra store):') || '').trim(); if (!place) return; }
   Object.keys(key).forEach(function (k) { var p = k.split('|'), sl = key[k]; rows.push({ instructor: p[0], day: p[1], slot: sl.length === 2 ? 'FULL' : sl[0], label: t, kind: kind, centre: ce || guessCentre(t) || homeCentre(p[0]), place: place || null, created_by: S.me }); });
   if (busy.length && !confirm(busy.length + ' of the selected cells already have something. Add "' + t + '" on top (it will show as a clash where it overlaps)?')) return;
@@ -1104,7 +1118,7 @@ function sheetReplace() {
 
 window.IGISched = {
   tlEmpty: tlEmpty, tlClick: tlClick, co: function (on) { S.showCo = !!on; draw(); },
-  home: homeCentre, sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
+  home: homeCentre, nick: nick, sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
   pfCentre: pfCentre, replaceForm: replaceForm, replaceGo: replaceGo, replaceClear: replaceClear,
   createFromPlan: createFromPlan, createGo: createGo, planForm: planForm, pfCourse: pfCourse, pfEnd: pfEnd, planSave: planSave, planDel: planDel, planDelSeries: planDelSeries, view: setView, cvClick: cvClick, cvExport: cvExport,
   cvRange: function (a, b) { if (a) S.cvFrom = a; if (b) S.cvTo = b; loadCentre(); },

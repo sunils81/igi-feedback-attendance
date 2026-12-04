@@ -8567,7 +8567,7 @@ window.gasGet = (function () {
       if (e1) { cb(null, { status: 'error', reason: String(e1.message || e1) }); return; }
       GETALL('sched_entries', 'select=id,instructor,day,slot,label,kind,note,centre,place,source,created_by,updated_at&day=gte.' + from + '&day=lte.' + to + '&order=day.asc,id.asc', function (e2, ent) {
         if (e2) { cb(null, { status: 'error', reason: String(e2.message || e2) }); return; }
-        GETALL('batches', 'select=batch_code,centre,course,batch_slot,start_date,end_date,instructor,co_instructor,co_instructor_from,co_instructor_until,co_instructor_mode&is_active=eq.true&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',end_date.is.null)&order=batch_code.asc', function (e3, bat) {
+        GETALL('batches', 'select=batch_code,centre,course,batch_slot,start_date,end_date,instructor,co_instructor,co_instructor_from,co_instructor_until,co_instructor_mode,counselor&is_active=eq.true&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',end_date.is.null)&order=batch_code.asc', function (e3, bat) {
           GETALL('sched_plans', 'select=*&start_date=lte.' + to + '&end_date=gte.' + from + '&status=neq.Cancelled&order=start_date.asc,id.asc', function (e4, pl) {
             GET('users_public', 'role=eq.Counselor&is_active=eq.true&select=name,centres&order=name.asc', function (e5, cs) {
               GET('holidays', 'select=holiday_date,name,centre,type&holiday_date=gte.' + from + '&holiday_date=lte.' + to + '&order=holiday_date.asc', function (e6, hs) {
@@ -8624,6 +8624,29 @@ window.gasGet = (function () {
     if (!ids.length) { cb(null, { status: 'error', reason: 'empty' }); return; }
     xhr('DELETE', 'sched_plans', 'id=in.(' + ids.join(',') + ')', null, 'return=representation', function (e, d) {
       cb(null, e ? { status: 'error', reason: String(e.message || e) } : (d && d.length ? { status: 'ok', n: d.length } : { status: 'error', reason: 'not_allowed' }));
+    });
+  }
+  /* Who is in a batch before it is deleted from the scheduler (2026-12-04, per Sunil). */
+  function h_schedBatchCheck(p, cb) {
+    var bc = String(p.batchCode || '').trim(); if (!bc) { cb(null, { status: 'error', reason: 'missing' }); return; }
+    var q = 'batch_code=eq.' + encodeURIComponent(bc);
+    GET('enrollments', q + '&select=student_id,status', function (e1, en) {
+      GET('students', q + '&select=student_id,name,status', function (e2, st) {
+        GET('student_fees', q + '&select=student_id', function (e3, fe) {
+          GET('sessions', q + '&select=session_code', function (e4, se) {
+            var names = {}, ids = {};
+            (st || []).forEach(function (r) { names[r.student_id] = r.name; ids[r.student_id] = 1; });
+            (en || []).forEach(function (r) { if (String(r.status || 'Active') === 'Active') ids[r.student_id] = 1; });
+            var list = Object.keys(ids);
+            var finish = function () {
+              cb(null, { status: 'ok', students: list.map(function (id) { return { id: id, name: names[id] || id }; }), fees: (fe || []).length, sessions: (se || []).length });
+            };
+            var missing = list.filter(function (id) { return !names[id]; });
+            if (!missing.length) return finish();
+            GET('students', 'student_id=in.(' + missing.map(encodeURIComponent).join(',') + ')&select=student_id,name', function (e5, more) { (more || []).forEach(function (r) { names[r.student_id] = r.name; }); finish(); });
+          });
+        });
+      });
     });
   }
   function h_schedInstructorSave(p, cb) {
@@ -16149,6 +16172,7 @@ window.gasGet = (function () {
       case 'schedInstructorSave':          return h_schedInstructorSave(params, cb);
       case 'schedPlanSave':                return h_schedPlanSave(params, cb);
       case 'schedPlanDelete':              return h_schedPlanDelete(params, cb);
+      case 'schedBatchCheck':              return h_schedBatchCheck(params, cb);
       case 'getSmartLearningAdmin':        return h_getSmartLearningAdmin(params, cb);
       case 'getSmartLearningLearners':     return h_getSmartLearningLearners(params, cb);
       case 'assignSmartLearningInternal':  return h_assignSmartLearningInternal(params, cb);

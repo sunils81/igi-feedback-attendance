@@ -280,7 +280,7 @@ function cellOpen(name, day, slot) {
   if (items.length) {
     h += items.map(function (x) {
       if (x.plan) return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) + '<div style="margin-top:4px;color:#475569">' + esc(x.course) + ' · ' + esc(x.centre) + ' · ' + esc(x.role) + ' · ' + fmt(x.start) + ' to ' + fmt(x.end) + ' · ' + esc(x.status) + '</div>' + (canEdit() ? '<button style="' + BTN2 + ';margin-top:6px" onclick="IGISched.planForm({id:' + x.planId + '})">Edit plan</button>' : '') + '</div>';
-      if (x.live) return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) + '<div style="margin-top:4px;color:#475569">' + esc(x.course) + ' · ' + esc(x.centre) + ' · ' + esc(x.role) + ' · ' + fmt(x.start) + (x.end ? ' to ' + fmt(x.end) : '') + '<br><i>Portal batch.</i></div>' + (canEdit() && x.batch ? '<button style="' + BTN2 + ';margin-top:6px" onclick="IGISched.replaceForm(\'' + esc(x.batch.batch_code) + '\',\'' + day + '\')">⇄ Replace teacher for a period</button>' : '') + '</div>';
+      if (x.live) return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) + '<div style="margin-top:4px;color:#475569">' + esc(x.course) + ' · ' + esc(x.centre) + ' · ' + esc(x.role) + ' · ' + fmt(x.start) + (x.end ? ' to ' + fmt(x.end) : '') + '<br><i>Portal batch.</i></div>' + (x.batch ? '<button style="' + BTN2 + ';margin-top:6px;margin-right:6px" onclick="IGISched.batchInfo(\'' + esc(x.batch.batch_code) + '\')">Who can see it / delete</button>' : '') + (canEdit() && x.batch ? '<button style="' + BTN2 + ';margin-top:6px" onclick="IGISched.replaceForm(\'' + esc(x.batch.batch_code) + '\',\'' + day + '\')">⇄ Replace teacher for a period</button>' : '') + '</div>';
       return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:13px">' + chip(x) +
         (canEdit() ? '<div style="display:grid;grid-template-columns:1fr 110px 110px;gap:6px;margin-top:6px"><input id="sce-l-' + x.id + '" style="' + INP + '" value="' + esc(x.label) + '"><select id="sce-k-' + x.id + '" style="' + INP + '">' + kindOptions(x.kind) + '</select><select id="sce-s-' + x.id + '" style="' + INP + '">' + slotOptions(x.slot) + '</select></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">' + centreField('sce-c-' + x.id, x.centre || guessCentre(x.label) || homeCentre(name), x.place) + '</div>' +
@@ -602,8 +602,8 @@ function planSave(id) {
         (function next(i) {
           if (i >= list.length) {
             document.getElementById('spf-prog').innerHTML = '<b>' + done.length + ' batch' + (done.length === 1 ? '' : 'es') + ' created</b> and visible in the ' + esc(base.centre) + ' counsellor portal: ' + esc(done.join(', ')) +
-              (fail.length ? '<div style="color:#b91c1c;margin-top:8px">Not created (kept as plans): ' + esc(fail.join('; ')) + '</div>' : '') + '<div style="margin-top:12px"><button style="' + BTN + '" onclick="IGISched.close()">Done</button></div>';
-            refresh(); return;
+              (fail.length ? '<div style="color:#b91c1c;margin-top:8px">Not created (kept as plans): ' + esc(fail.join('; ')) + '</div>' : '') + '<div id="spf-vis" class="sub" style="margin-top:8px">Checking where they are visible…</div><div style="margin-top:12px"><button style="' + BTN + '" onclick="IGISched.close()">Done</button></div>';
+            verifyCreated(done, document.getElementById('spf-vis')); refresh(); return;
           }
           document.getElementById('spf-prog').textContent = 'Creating ' + (i + 1) + ' of ' + list.length + '…';
           createReal(list[i], null, cn, function (err, code) { if (err) fail.push(shortOf(list[i].course) + ' ' + fmt(list[i].start_date) + ': ' + err); else done.push(code); next(i + 1); });
@@ -753,7 +753,8 @@ function createGo(id) {
   btn.disabled = true; btn.textContent = 'Creating…';
   createReal(pl, code, cn, function (err, c2) {
     if (err) { btn.disabled = false; btn.textContent = 'Create batch'; return toast(err, 'error'); }
-    toast('Batch ' + c2 + ' created. It is now in the ' + pl.centre + ' counsellor portal.'); close(); refresh();
+    modal('Batch ' + esc(c2) + ' created', '<div id="spf-vis" class="sub">Checking where it is visible…</div><div style="margin-top:12px"><button style="' + BTN + '" onclick="IGISched.close()">Done</button></div>');
+    verifyCreated([c2], document.getElementById('spf-vis')); refresh();
   });
 }
 /* Create the real portal batch for a plan, using the same calls the counsellor's Create Batch form makes.
@@ -787,6 +788,77 @@ function createReal(pl, code, cn, cb) {
   gasGet({ action: 'getBatchCode', centre: pl.centre, course: course, month: month }, function (e, r) {
     if (e || !r || !r.batchCode) return cb('could not get a batch code');
     go(r.batchCode);
+  });
+}
+
+/* Who can see a real batch, using the same rules the portals use (2026-12-04, per Sunil):
+   counsellor portal = every counsellor whose centres include the batch's centre (My Batches);
+   instructor portal = the main instructor always (future batches too), a cover only inside its dates. */
+function visibilityHTML(b) {
+  var cs = ((S.data && S.data.counsellors) || []).filter(function (c) { return String(c.centres || '').split(',').map(function (x) { return x.trim(); }).indexOf(b.centre) >= 0; }).map(function (c) { return c.name; });
+  var ok = '<span style="color:#15803d;font-weight:800">✓</span> ', bad = '<span style="color:#b91c1c;font-weight:800">✗</span> ';
+  var lines = [];
+  lines.push((cs.length ? ok : bad) + '<b>Counsellor portal</b> (' + esc(b.centre) + ' → My Batches): ' + (cs.length ? esc(cs.join(', ')) : 'no counsellor is set up for ' + esc(b.centre)) + ' · created by ' + esc(b.counselor || b.created_by_counselor || '—'));
+  lines.push((b.instructor ? ok : bad) + '<b>Instructor portal</b> (My Batches): ' + (b.instructor ? esc(b.instructor) : 'no instructor — it will not show in any instructor portal'));
+  if (b.co_instructor) lines.push(ok + '<b>Co-instructor</b> ' + esc(b.co_instructor) + (b.co_instructor_mode === 'joint' ? ' (joint, sees it throughout)' : ' (cover' + (b.co_instructor_from ? ' — sees it from ' + fmt(b.co_instructor_from) : '') + (b.co_instructor_until ? ' until ' + fmt(b.co_instructor_until) : '') + ')'));
+  lines.push('<span style="color:#475569">Students can be enrolled from ' + (b.start_date > todayIST() ? 'now (it starts ' + fmt(b.start_date) + ')' : 'now') + '. Classes appear for the instructor on each class day from ' + fmt(b.start_date) + '.</span>');
+  return '<div style="margin-top:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.7">' + lines.join('<br>') + '</div>';
+}
+/* After creating, read the batches back from the database and show where each one is visible. */
+function verifyCreated(codes, box) {
+  if (!codes.length) return;
+  var plans = (S.data.plans || []), lo = '2100-01-01', hi = '1900-01-01';
+  codes.forEach(function (c) { var p = plans.filter(function (x) { return x.batch_code === c; })[0]; if (p) { lo = p.start_date < lo ? p.start_date : lo; hi = p.end_date > hi ? p.end_date : hi; } });
+  if (lo > hi) { lo = todayIST(); hi = addDays(lo, 900); }
+  call('schedGet', { from: lo, to: hi }, function (e, d) {
+    if (e || !d) return;
+    if (d.counsellors) S.data.counsellors = d.counsellors;
+    box.innerHTML = codes.map(function (c) {
+      var b = (d.batches || []).filter(function (x) { return x.batch_code === c; })[0];
+      return '<div style="margin-top:8px"><b>' + esc(c) + '</b>' + (b ? visibilityHTML(b) : '<div style="color:#b91c1c">⚠ Not found in the portal yet — refresh in a minute; if it is still missing, create it again.</div>') + '</div>';
+    }).join('');
+  });
+}
+
+/* ── Delete a real batch from the scheduler, with a warning when students are already in it ──
+   Uses the portal's own admin deleteBatch (same cascade as the admin batch screen). */
+function deleteBatchForm(code) {
+  var b = findBatch(code); if (!b) return toast('Batch not loaded. Refresh and try again.', 'error');
+  modal('Delete batch ' + esc(code), '<div id="sdb" class="sub">Checking who is enrolled…</div>');
+  gasGet({ action: 'schedBatchCheck', batchCode: code }, function (e, d) {
+    var box = document.getElementById('sdb'); if (!box) return;
+    if (e || !d || d.status !== 'ok') { box.innerHTML = 'Could not check the batch. Try again.'; return; }
+    var n = d.students.length, h = '<div style="font-size:13px;line-height:1.6"><b>' + esc(code) + '</b> · ' + esc(b.course) + ' · ' + esc(b.centre) + ' · ' + fmt(b.start_date) + (b.end_date ? '–' + fmt(b.end_date) : '') + '</div>';
+    if (n || d.fees) {
+      h += '<div style="background:#fef2f2;border:1.5px solid #ef4444;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px;color:#7f1d1d">' +
+        '<b>⚠ ' + n + ' student' + (n === 1 ? ' is' : 's are') + ' enrolled in this batch</b>' + (n ? ': ' + esc(d.students.slice(0, 12).map(function (s) { return s.name; }).join(', ')) + (n > 12 ? ' and ' + (n - 12) + ' more' : '') : '') +
+        (d.fees ? '<br>' + d.fees + ' fee record' + (d.fees > 1 ? 's' : '') + ' are linked to it.' : '') + (d.sessions ? '<br>' + d.sessions + ' class session' + (d.sessions > 1 ? 's' : '') + ' (with attendance) will be deleted.' : '') +
+        '<br><br>Better: move the students to another batch first (counsellor portal → Move student), then delete.</div>' +
+        '<label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="sdb-keep" checked> Keep the student profiles (only remove them from this batch)</label>' +
+        '<label style="display:block;margin-top:10px;font-size:12.5px">Type the batch code <b>' + esc(code) + '</b> to confirm<input id="sdb-type" style="' + INP + '" autocomplete="off"></label>';
+    } else {
+      h += '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 10px;margin-top:10px;font-size:13px">No students enrolled' + (d.sessions ? ' · ' + d.sessions + ' class session' + (d.sessions > 1 ? 's' : '') + ' will also be removed' : '') + '. Safe to delete.</div>';
+    }
+    var linked = ((S.data && S.data.plans) || []).filter(function (p) { return p.batch_code === code; });
+    if (linked.length) h += '<label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="sdb-plan" checked> Also remove its plan from the scheduler (untick to keep it as a plan without a code)</label>';
+    h += '<div style="margin-top:12px;display:flex;gap:8px"><button style="' + BTN + ';background:#b91c1c" onclick="IGISched.deleteBatchGo(\'' + esc(code) + '\',' + (n || d.fees ? 1 : 0) + ')">Delete batch</button><button style="' + BTN2 + '" onclick="IGISched.close()">Cancel</button></div>';
+    box.outerHTML = h;
+  });
+}
+function deleteBatchGo(code, hasStudents) {
+  if (hasStudents) {
+    var t = (document.getElementById('sdb-type').value || '').trim().toUpperCase();
+    if (t !== code.toUpperCase()) return toast('Type the batch code exactly to confirm', 'error');
+  }
+  var keep = !document.getElementById('sdb-keep') || document.getElementById('sdb-keep').checked;
+  var dropPlan = document.getElementById('sdb-plan') && document.getElementById('sdb-plan').checked;
+  var linked = ((S.data && S.data.plans) || []).filter(function (p) { return p.batch_code === code; });
+  gasGet({ action: 'deleteBatch', batchCode: code, isAdmin: 'true', keepStudents: keep ? 'true' : 'false' }, function (e, d) {
+    if (e || !d || d.status !== 'ok') return toast('Could not delete: ' + ((d && (d.message || d.reason)) || e), 'error');
+    var done = function () { toast('Batch ' + code + ' deleted'); close(); refresh(); };
+    if (!linked.length) return done();
+    if (dropPlan) call('schedPlanDelete', { ids: linked.map(function (p) { return p.id; }) }, done);
+    else { var p = linked[0]; call('schedPlanSave', { id: p.id, rows: [{ centre: p.centre, course: p.course, slot: p.slot, start_date: p.start_date, end_date: p.end_date, instructor: p.instructor, status: 'Planned', batch_code: null, note: p.note }] }, done); }
   });
 }
 
@@ -998,7 +1070,7 @@ function tlClick(ri, ii) {
   if (inf.plan) return planForm({ id: inf.plan });
   if (inf.live) {
     var b = inf.live;
-    return modal('Portal batch ' + esc(b.batch_code), '<div style="font-size:13.5px;line-height:1.7">' + esc(b.course) + ' · ' + esc(b.batch_slot) + '<br>' + esc(b.centre) + ' · ' + fmt(b.start_date) + ' to ' + (b.end_date ? fmt(b.end_date) : 'open') + '<br>Instructor: <b>' + esc(b.instructor || '—') + '</b>' + (b.co_instructor ? '<br>Co-instructor: ' + esc(b.co_instructor) + ' (' + esc(b.co_instructor_mode || 'cover') + ')' : '') + '</div>' + (canEdit() ? '<div style="margin-top:12px"><button style="' + BTN + '" onclick="IGISched.replaceForm(\'' + esc(b.batch_code) + '\')">⇄ Replace teacher for a period</button></div>' : '') + '<div class="sub" style="margin-top:10px">Dates and the main instructor are changed on the batch itself (counsellor portal → My Batches).</div>');
+    return modal('Portal batch ' + esc(b.batch_code), '<div style="font-size:13.5px;line-height:1.7">' + esc(b.course) + ' · ' + esc(b.batch_slot) + '<br>' + esc(b.centre) + ' · ' + fmt(b.start_date) + ' to ' + (b.end_date ? fmt(b.end_date) : 'open') + '<br>Instructor: <b>' + esc(b.instructor || '—') + '</b>' + (b.co_instructor ? '<br>Co-instructor: ' + esc(b.co_instructor) + ' (' + esc(b.co_instructor_mode || 'cover') + ')' : '') + '</div>' + visibilityHTML(b) + (canEdit() ? '<div style="margin-top:12px"><button style="' + BTN + '" onclick="IGISched.replaceForm(\'' + esc(b.batch_code) + '\')">⇄ Replace teacher for a period</button></div>' : '') + (canEdit() ? '<div style="margin-top:8px"><button style="' + BTN2 + ';color:#b91c1c;border-color:#fca5a5" onclick="IGISched.deleteBatchForm(\'' + esc(b.batch_code) + '\')">🗑 Delete batch</button></div>' : '') + '<div class="sub" style="margin-top:10px">Dates and the main instructor are changed on the batch itself (counsellor portal → My Batches).</div>');
   }
   if (inf.entry) {
     var e = inf.entry;
@@ -1207,7 +1279,8 @@ function sheetReplace() {
 window.IGISched = {
   tlEmpty: tlEmpty, tlClick: tlClick, co: function (on) { S.showCo = !!on; draw(); },
   home: homeCentre, nick: nick, dur: durPick, sheetFill: sheetFill, sheetClear: sheetClear, sheetReplace: sheetReplace,
-  pfCentre: pfCentre, replaceForm: replaceForm, replaceGo: replaceGo, replaceClear: replaceClear,
+  batchInfo: function (code) { var b = findBatch(code); if (!b) return; var keep = S.tl; S.tl = { rows: [{ items: [{ info: { live: b } }] }], mode: 'inst' }; tlClick(0, 0); S.tl = keep; },
+  deleteBatchForm: deleteBatchForm, deleteBatchGo: deleteBatchGo, pfCentre: pfCentre, replaceForm: replaceForm, replaceGo: replaceGo, replaceClear: replaceClear,
   createFromPlan: createFromPlan, createGo: createGo, planForm: planForm, pfCourse: pfCourse, pfEnd: pfEnd, planSave: planSave, planDel: planDel, planDelSeries: planDelSeries, view: setView, cvClick: cvClick, cvExport: cvExport,
   cvRange: function (a, b) { if (a) S.cvFrom = a; if (b) S.cvTo = b; loadCentre(); },
   mount: mount, cell: cellOpen, close: close, add: add, upd: upd, del: del, delRun: delRun, assign: assign, free: free, freeRun: freeRun, people: people, pSave: pSave, exportX: exportX,

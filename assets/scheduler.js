@@ -9,7 +9,7 @@
    Needs shared.js (gasGet schedGet/schedSave/schedDelete/schedInstructorSave/schedPlanSave/schedPlanDelete) and SheetJS.
    Usage: IGISched.mount('sched-admin-mount', { me: 'Admin' }). */
 (function () {
-var S = { months: 4, month: null, weekends: false, only: null, data: null, cells: null, me: '', view: 'sheet', cvFrom: '2027-01', cvTo: '2028-03' };
+var S = { freeze: true, months: 4, month: null, weekends: false, only: null, data: null, cells: null, me: '', view: 'sheet', cvFrom: '2027-01', cvTo: '2028-03' };
 var KINDS = ['Class', 'Leave', 'Event', 'Training', 'Travel', 'Other'];
 var KC = { Live: ['#eef2ff', '#1e1b4b'], Co: ['#fff', '#3730a3'], Plan: ['#fff7ed', '#9a3412'], Sheet: ['#eff6ff', '#1e40af'], Class: ['#dbeafe', '#1e3a8a'], Leave: ['#fee2e2', '#991b1b'], Event: ['#fef3c7', '#92400e'], Training: ['#dcfce7', '#166534'], Travel: ['#ede9fe', '#5b21b6'], Other: ['#f1f5f9', '#334155'] };
 var SLOT = { 'First Half': 'AM', 'Second Half': 'PM', 'Full Day': 'FULL' };
@@ -38,7 +38,7 @@ function mount(id, opts) {
   S.root = document.getElementById(id); if (!S.root) return;
   opts = opts || {}; S.me = opts.me || ''; S.editable = opts.canEdit !== false;
   if (!S.month) S.month = monthStart(todayIST());
-  try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; var m = +localStorage.getItem('igi_sched_months'); if ([4, 8, 12].indexOf(m) >= 0) S.months = m; } catch (e) {}
+  try { S.weekends = localStorage.getItem('igi_sched_we') === '1'; var m = +localStorage.getItem('igi_sched_months'); if ([4, 8, 12].indexOf(m) >= 0) S.months = m; if (localStorage.getItem('igi_sched_freeze') === '0') S.freeze = false; } catch (e) {}
   S.root.innerHTML = '<div id="sc-bar"></div><div id="sc-sum" style="margin:10px 0"></div><div id="sc-hol"></div><div id="sc-grid" style="overflow:auto;max-height:82vh;border:1px solid #e2e8f0;border-radius:12px;background:#fff"></div><div id="sc-modal"></div>';
   if (S.view === 'centre') loadCentre(); else load();
 }
@@ -172,6 +172,7 @@ function drawBar() {
     '<select style="' + INP + ';width:auto" onchange="IGISched.only(this.value)"><option value="">All instructors</option>' + ins.filter(function (i) { return i.is_active; }).map(function (i) { return '<option' + (S.only === i.name ? ' selected' : '') + '>' + esc(i.name) + '</option>'; }).join('') + '</select>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.weekends ? ' checked' : '') + ' onchange="IGISched.we(this.checked)"> Show Sat/Sun</label>' +
     '<label style="font-size:13px;display:flex;align-items:center;gap:5px"><input type="checkbox"' + (S.showCo ? ' checked' : '') + ' onchange="IGISched.co(this.checked)"> Show co-instructors</label>' +
+    '<label style="font-size:13px;display:flex;align-items:center;gap:5px;font-weight:700"><input type="checkbox"' + (S.freeze ? ' checked' : '') + ' onchange="IGISched.freeze(this.checked)"> 📌 Freeze teacher names</label>' +
     '<span style="flex:1"></span>' +
     (canEdit() ? '<button style="' + BTN + '" onclick="IGISched.planForm()">+ Plan a batch</button><button style="' + BTN2 + '" onclick="IGISched.assign()">+ Add booking</button>' : '') +
     '<button style="' + BTN2 + '" onclick="IGISched.free()">🔍 Find a free instructor</button>' +
@@ -181,7 +182,22 @@ function drawBar() {
   document.getElementById('sc-bar').innerHTML = h;
 }
 
-function draw() { drawBar(); drawSummary(); if (S.view === 'sheet') drawSheet(); else drawGrid(); }
+function draw() { drawBar(); drawSummary(); if (S.view === 'sheet') drawSheet(); else drawGrid(); applyFreeze(); }
+/* Freeze panes (2026-12-04, per Sunil): the grid becomes a full-screen-height scroll box, so the
+   teacher names (sheet header row / timeline name column) and the dates stay on screen while you
+   scroll through the months. Off = the grid grows with the page as a normal long table. */
+function applyFreeze(jump) {
+  var g = document.getElementById('sc-grid'); if (!g) return;
+  g.style.overflow = 'auto';
+  if (S.freeze) {
+    /* fill exactly the rest of the window below the controls, so the whole grid is on screen and
+       only the grid scrolls (names and dates stay put) */
+    var fit = function () { var top = g.getBoundingClientRect().top; g.style.maxHeight = 'none'; g.style.height = Math.max(420, window.innerHeight - Math.max(top, 0) - 14) + 'px'; };
+    fit();
+    if (!S.fitBound) { S.fitBound = true; window.addEventListener('resize', function () { if (S.freeze) applyFreeze(); }); }
+  } else { g.style.height = ''; g.style.maxHeight = 'none'; }
+  if (jump && S.freeze) { g.scrollTop = 0; }
+}
 
 /* ── modal ── */
 function modal(title, body) {
@@ -1030,6 +1046,7 @@ function drawCentre() {
   document.getElementById('sc-grid').innerHTML = renderTimeline({ cols: cols, colW: 30, rows: rows, corner: 'Week of (Mon)', noClash: true });
   rows.forEach(function (r, ri) { r.items.forEach(function (it, ii) { if (it.xclash) { var el = document.querySelectorAll('#sc-grid [onclick="event.stopPropagation();IGISched.tlClick(' + ri + ',' + ii + ')"]')[0]; if (el) el.style.boxShadow = '0 0 0 2px #dc2626'; } }); });
   drawHolidays(d, S.cv.from, S.cv.to, 0);
+  setTimeout(applyFreeze, 0);
   document.getElementById('sc-sum').innerHTML = legendHTML(true) +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-top:10px">' +
     '<span style="background:#f1f5f9;border-radius:8px;padding:5px 10px"><b>' + plans + '</b> planned batches</span>' +
@@ -1120,6 +1137,7 @@ function drawSheet() {
   }
   S.sel = null; paintSel();
   drawHolidays(S.data, S.from, S.to, countHolidayClasses());
+  setTimeout(applyFreeze, 0);
 }
 function selCells() {
   if (!S.sel || !S.sheet) return [];
@@ -1197,6 +1215,7 @@ window.IGISched = {
   today: function () { S.month = monthStart(todayIST()); S.scrollToday = true; load(); },
   only: function (n) { S.only = n || null; draw(); },
   months: function (n) { S.months = +n || 4; try { localStorage.setItem('igi_sched_months', S.months); } catch (e) {} load(); },
+  freeze: function (on) { S.freeze = !!on; try { localStorage.setItem('igi_sched_freeze', on ? '1' : '0'); } catch (e) {} applyFreeze(true); },
   we: function (on) { S.weekends = !!on; try { localStorage.setItem('igi_sched_we', on ? '1' : '0'); } catch (e) {} draw(); }
 };
 })();
